@@ -11,6 +11,7 @@ namespace OCA\Glossarium\Service;
 
 use DateTime;
 use DateTimeZone;
+use OCA\Glossarium\Db\Lesson;
 use OCA\Glossarium\Db\Progress;
 use OCA\Glossarium\Db\ProgressMapper;
 use OCA\Glossarium\Db\Review;
@@ -30,7 +31,10 @@ use Throwable;
  * that survives a page reload.
  *
  * Grading, progress planning, review journaling, retry handling and on-the-fly
- * cleanup of deleted words all happen here.
+ * cleanup of deleted words all happen here. Exam sessions share the same loop
+ * but never re-test, grade writing only (dictation/typing), and apply a
+ * measurement-only SRS plan (correct keeps box and due date, wrong resets to
+ * box 1 due tomorrow).
  */
 class SessionService {
 	public function __construct(
@@ -39,6 +43,7 @@ class SessionService {
 		private readonly ReviewMapper $reviewMapper,
 		private readonly LibraryService $libraryService,
 		private readonly QuizComposer $quizComposer,
+		private readonly ExamComposer $examComposer,
 		private readonly AnswerGrader $answerGrader,
 		private readonly SrsScheduler $srsScheduler,
 		private readonly IDBConnection $db,
@@ -46,7 +51,7 @@ class SessionService {
 	}
 
 	/**
-	 * Creates a new session or resumes the user's unfinished one.
+	 * Creates a new session or resumes the user's unfinished daily one.
 	 *
 	 * @return array{sessionId: ?int, question: ?array<string, mixed>}
 	 */
@@ -54,12 +59,13 @@ class SessionService {
 		$today ??= $this->srsScheduler->today();
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+		$lessonsById = $this->indexLessons($library['lessons']);
 
 		$open = $this->sessionMapper->findOpenByUser($userId);
 		if ($open !== null) {
 			$this->sanitizeQueue($open, $wordsById);
 			if ($open->getFinishedAt() === null) {
-				$state = $this->buildState($open, $wordsById);
+				$state = $this->buildState($open, $wordsById, $lessonsById);
 				return [
 					'sessionId' => (int)$open->getId(),
 					'question' => $state['question'],
@@ -80,6 +86,7 @@ class SessionService {
 
 		$session = new Session();
 		$session->setUserId($userId);
+		$session->setKind(Session::KIND_DAILY);
 		$session->setStartedAt($this->now());
 		$session->setFinishedAt(null);
 		$session->setQueue($queue);
@@ -101,14 +108,15 @@ class SessionService {
 		$session = $this->findOwnedSession($userId, $sessionId);
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+		$lessonsById = $this->indexLessons($library['lessons']);
 		if ($session->getFinishedAt() === null) {
 			$this->sanitizeQueue($session, $wordsById);
 		}
-		return $this->buildState($session, $wordsById);
+		return $this->buildState($session, $wordsById, $lessonsById);
 	}
 
 	/**
-	 * State of the user's unfinished session, if any (for the home screen).
+	 * State of the user's unfinished daily session, if any (for the home screen).
 	 *
 	 * @return ?array<string, mixed>
 	 */
@@ -119,16 +127,18 @@ class SessionService {
 		}
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+		$lessonsById = $this->indexLessons($library['lessons']);
 		$this->sanitizeQueue($open, $wordsById);
 		if ($open->getFinishedAt() !== null) {
 			return null;
 		}
-		return $this->buildState($open, $wordsById);
+		return $this->buildState($open, $wordsById, $lessonsById);
 	}
 
 	/**
 	 * Grades the answer to the current question, updates progress, journals
-	 * the review, pops the queue and appends a retry on a first-attempt miss.
+	 * the review, pops the queue and appends a retry on a first-attempt miss
+	 * (daily sessions only).
 	 *
 	 * @param array<string, mixed> $data {wordId, answer}
 	 * @return array{correct: bool, expected: string, next: ?array<string, mixed>, summary?: array<string, mixed>}
@@ -140,6 +150,7 @@ class SessionService {
 		$session = $this->findOwnedSession($userId, $sessionId);
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+		$lessonsById = $this->indexLessons($library['lessons']);
 
 		if ($session->getFinishedAt() === null) {
 			$this->sanitizeQueue($session, $wordsById);
@@ -178,7 +189,10 @@ class SessionService {
 			}
 			$correct = $this->answerGrader->gradeQcm($answerId, $wordId);
 			$expected = (string)$word->getTargetText();
-		} elseif ($exercise === ExerciseSelector::EXERCISE_TYPING) {
+		} elseif (
+			$exercise === ExerciseSelector::EXERCISE_TYPING
+			|| $exercise === ExerciseSelector::EXERCISE_DICTATION
+		) {
 			if (!is_string($answer)) {
 				throw new ValidationException('La réponse doit être un texte');
 			}
@@ -190,9 +204,10 @@ class SessionService {
 
 		$answeredBefore = $this->reviewMapper->countBySession($sessionId);
 		$isRetry = (bool)($item['is_retry'] ?? false);
+		$isExam = $this->isExam($session);
 
 		array_shift($queue);
-		if (!$correct && !$isRetry) {
+		if (!$correct && !$isRetry && !$isExam) {
 			$retry = $item;
 			$retry['is_retry'] = true;
 			$queue[] = $retry;
@@ -203,10 +218,13 @@ class SessionService {
 		// roll back together so a failure never leaves a partial answer state.
 		$this->db->beginTransaction();
 		try {
-			$this->recordAnswer($userId, $sessionId, $word, $exercise, $isRetry, $correct, $today);
+			$this->recordAnswer($userId, $sessionId, $word, $exercise, $isRetry, $correct, $today, $isExam);
 			$session->setQueue($queue);
 			if ($finished) {
 				$session->setFinishedAt($this->now());
+				if ($isExam) {
+					$this->applyExamScore($session);
+				}
 			}
 			$session = $this->sessionMapper->update($session);
 			$this->db->commit();
@@ -227,7 +245,7 @@ class SessionService {
 			'next' => $next,
 		];
 		if ($finished) {
-			$result['summary'] = $this->buildSummary($sessionId, $wordsById);
+			$result['summary'] = $this->buildSummary($session, $wordsById, $lessonsById);
 		}
 		return $result;
 	}
@@ -250,9 +268,12 @@ class SessionService {
 			if (!isset($wordsById[$wordId])) {
 				continue;
 			}
-			$exercise = ($item['exercise'] ?? '') === ExerciseSelector::EXERCISE_QCM
+			$rawExercise = (string)($item['exercise'] ?? '');
+			$exercise = $rawExercise === ExerciseSelector::EXERCISE_QCM
 				? ExerciseSelector::EXERCISE_QCM
-				: ExerciseSelector::EXERCISE_TYPING;
+				: ($rawExercise === ExerciseSelector::EXERCISE_DICTATION
+					? ExerciseSelector::EXERCISE_DICTATION
+					: ExerciseSelector::EXERCISE_TYPING);
 			$newItem = [
 				'word_id' => $wordId,
 				'exercise' => $exercise,
@@ -284,6 +305,9 @@ class SessionService {
 		}
 		if ($sanitized === [] && $session->getFinishedAt() === null) {
 			$session->setFinishedAt($this->now());
+			if ($this->isExam($session)) {
+				$this->applyExamScore($session);
+			}
 			$changed = true;
 		}
 		if ($changed) {
@@ -293,13 +317,15 @@ class SessionService {
 
 	/**
 	 * @param array<int, Word> $wordsById
+	 * @param array<int, Lesson> $lessonsById
 	 * @return array<string, mixed>
 	 */
-	private function buildState(Session $session, array $wordsById): array {
+	private function buildState(Session $session, array $wordsById, array $lessonsById = []): array {
 		$sessionId = (int)$session->getId();
 		$queue = $session->getQueue() ?? [];
 		$finished = $session->getFinishedAt() !== null;
 		$answered = $this->reviewMapper->countBySession($sessionId);
+		$isExam = $this->isExam($session);
 
 		$question = null;
 		if (!$finished && $queue !== []) {
@@ -308,13 +334,19 @@ class SessionService {
 
 		$state = [
 			'sessionId' => $sessionId,
+			'kind' => $isExam ? Session::KIND_EXAM : Session::KIND_DAILY,
 			'finished' => $finished,
 			'question' => $question,
 			'index' => $finished ? $answered : $answered + 1,
 			'total' => $answered + count($queue),
 		];
+		if ($isExam) {
+			$lessonId = $session->getLessonId();
+			$state['lessonId'] = $lessonId !== null ? (int)$lessonId : null;
+			$state['lessonTitle'] = $this->lessonTitle($lessonsById, $lessonId);
+		}
 		if ($finished) {
-			$state['summary'] = $this->buildSummary($sessionId, $wordsById);
+			$state['summary'] = $this->buildSummary($session, $wordsById, $lessonsById);
 		}
 		return $state;
 	}
@@ -331,13 +363,20 @@ class SessionService {
 		if ($word === null) {
 			throw new NotFoundException('Mot introuvable');
 		}
-		$isQcm = ($item['exercise'] ?? '') === ExerciseSelector::EXERCISE_QCM;
+		$exercise = (string)($item['exercise'] ?? '');
+		$isQcm = $exercise === ExerciseSelector::EXERCISE_QCM;
+		$isDictation = $exercise === ExerciseSelector::EXERCISE_DICTATION;
 		$question = [
 			'wordId' => $wordId,
-			'exercise' => $isQcm ? ExerciseSelector::EXERCISE_QCM : ExerciseSelector::EXERCISE_TYPING,
+			'exercise' => $isQcm
+				? ExerciseSelector::EXERCISE_QCM
+				: ($isDictation ? ExerciseSelector::EXERCISE_DICTATION : ExerciseSelector::EXERCISE_TYPING),
 			'direction' => $isQcm ? 'en_fr' : 'fr_en',
 			'prompt' => $isQcm ? (string)$word->getSourceText() : (string)$word->getTargetText(),
 		];
+		if ($isDictation) {
+			$question['spokenText'] = (string)$word->getSourceText();
+		}
 		if ($isQcm) {
 			$options = [];
 			foreach (($item['option_ids'] ?? []) as $optionId) {
@@ -358,8 +397,12 @@ class SessionService {
 	}
 
 	/**
-	 * Updates progress (planning decided by the first answer of the session)
-	 * and appends the review journal row.
+	 * Updates progress and appends the review journal row.
+	 *
+	 * Daily sessions keep the existing Leitner planning (first answer decides,
+	 * retry freezes it). Exam sessions measure mastery: a correct answer
+	 * leaves box, due date and counters untouched; a wrong answer applies the
+	 * existing reset rule (box 1, due tomorrow, wrong_count + 1).
 	 */
 	private function recordAnswer(
 		string $userId,
@@ -369,11 +412,59 @@ class SessionService {
 		bool $isRetry,
 		bool $correct,
 		string $today,
+		bool $isExam,
 	): void {
 		$wordId = (int)$word->getId();
 		$now = $this->now();
 		$progress = $this->progressMapper->findByUserAndWord($userId, $wordId);
 		$currentBox = $progress?->getBox();
+
+		if ($isExam) {
+			if ($correct) {
+				if ($progress === null) {
+					$schedule = $this->srsScheduler->schedule(null, true, $today);
+					$boxBefore = $schedule['boxBefore'];
+					$boxAfter = $schedule['box'];
+					$newProgress = new Progress();
+					$newProgress->setUserId($userId);
+					$newProgress->setWordId($wordId);
+					$newProgress->setBox($boxAfter);
+					$newProgress->setDueDate($schedule['dueDate']);
+					$newProgress->setLastReviewedAt($now);
+					$newProgress->setCorrectCount(1);
+					$newProgress->setWrongCount(0);
+					$newProgress->setCreatedAt($now);
+					$this->progressMapper->insert($newProgress);
+				} else {
+					$boxBefore = min(SrsScheduler::BOX_COUNT, max(1, (int)$currentBox));
+					$boxAfter = $boxBefore;
+				}
+			} else {
+				$schedule = $this->srsScheduler->schedule($currentBox, false, $today);
+				$boxBefore = $schedule['boxBefore'];
+				$boxAfter = $schedule['box'];
+				if ($progress === null) {
+					$newProgress = new Progress();
+					$newProgress->setUserId($userId);
+					$newProgress->setWordId($wordId);
+					$newProgress->setBox($boxAfter);
+					$newProgress->setDueDate($schedule['dueDate']);
+					$newProgress->setLastReviewedAt($now);
+					$newProgress->setCorrectCount(0);
+					$newProgress->setWrongCount(1);
+					$newProgress->setCreatedAt($now);
+					$this->progressMapper->insert($newProgress);
+				} else {
+					$progress->setBox($boxAfter);
+					$progress->setDueDate($schedule['dueDate']);
+					$progress->setLastReviewedAt($now);
+					$progress->setWrongCount(($progress->getWrongCount() ?? 0) + 1);
+					$this->progressMapper->update($progress);
+				}
+			}
+			$this->insertReview($userId, $wordId, $sessionId, $now, $exercise, $boxBefore, $boxAfter, $correct);
+			return;
+		}
 
 		$planning = !$isRetry || $currentBox === null;
 		if ($planning) {
@@ -387,16 +478,7 @@ class SessionService {
 			$dueDate = null;
 		}
 
-		$review = new Review();
-		$review->setUserId($userId);
-		$review->setWordId($wordId);
-		$review->setSessionId($sessionId);
-		$review->setReviewedAt($now);
-		$review->setResult($correct ? 'ok' : 'wrong');
-		$review->setExercise($exercise);
-		$review->setBoxBefore($boxBefore);
-		$review->setBoxAfter($boxAfter);
-		$this->reviewMapper->insert($review);
+		$this->insertReview($userId, $wordId, $sessionId, $now, $exercise, $boxBefore, $boxAfter, $correct);
 
 		if ($progress === null) {
 			$progress = new Progress();
@@ -421,19 +503,36 @@ class SessionService {
 		}
 	}
 
+	private function insertReview(
+		string $userId,
+		int $wordId,
+		int $sessionId,
+		DateTime $now,
+		string $exercise,
+		int $boxBefore,
+		int $boxAfter,
+		bool $correct,
+	): void {
+		$review = new Review();
+		$review->setUserId($userId);
+		$review->setWordId($wordId);
+		$review->setSessionId($sessionId);
+		$review->setReviewedAt($now);
+		$review->setResult($correct ? 'ok' : 'wrong');
+		$review->setExercise($exercise);
+		$review->setBoxBefore($boxBefore);
+		$review->setBoxAfter($boxAfter);
+		$this->reviewMapper->insert($review);
+	}
+
 	/**
 	 * @param array<int, Word> $wordsById
-	 * @return array{total: int, firstTryCorrect: int, wrongWords: list<array{wordId: int, sourceText: string, targetText: string}>}
+	 * @param array<int, Lesson> $lessonsById
+	 * @return array{total: int, firstTryCorrect: int, wrongWords: list<array{wordId: int, sourceText: string, targetText: string}>, exam?: array<string, mixed>}
 	 */
-	private function buildSummary(int $sessionId, array $wordsById): array {
-		$reviews = $this->reviewMapper->findBySession($sessionId);
-		$firstByWord = [];
-		foreach ($reviews as $review) {
-			$wordId = (int)$review->getWordId();
-			if (!array_key_exists($wordId, $firstByWord)) {
-				$firstByWord[$wordId] = $review;
-			}
-		}
+	private function buildSummary(Session $session, array $wordsById, array $lessonsById = []): array {
+		$sessionId = (int)$session->getId();
+		$firstByWord = $this->firstReviewsByWord($sessionId);
 
 		$firstTryCorrect = 0;
 		$wrongWords = [];
@@ -453,11 +552,110 @@ class SessionService {
 			];
 		}
 
-		return [
-			'total' => count($firstByWord),
+		$total = count($firstByWord);
+		$summary = [
+			'total' => $total,
 			'firstTryCorrect' => $firstTryCorrect,
 			'wrongWords' => $wrongWords,
 		];
+		if ($this->isExam($session)) {
+			$lessonId = $session->getLessonId();
+			$summary['exam'] = [
+				'lessonId' => $lessonId !== null ? (int)$lessonId : null,
+				'lessonTitle' => $this->lessonTitle($lessonsById, $lessonId),
+				'percent' => $this->examComposer->percent($firstTryCorrect, $total),
+				'required' => $this->examComposer->requiredCorrect($total),
+				'passPercent' => ExamComposer::PASS_PERCENT,
+				'passed' => $this->examComposer->isPassed($firstTryCorrect, $total),
+				'alreadyValidated' => $this->isLessonAlreadyValidated($session),
+			];
+		}
+		return $summary;
+	}
+
+	/**
+	 * @return array<int, Review> word id => first review of the session (append order)
+	 */
+	private function firstReviewsByWord(int $sessionId): array {
+		$firstByWord = [];
+		foreach ($this->reviewMapper->findBySession($sessionId) as $review) {
+			$wordId = (int)$review->getWordId();
+			if (!array_key_exists($wordId, $firstByWord)) {
+				$firstByWord[$wordId] = $review;
+			}
+		}
+		return $firstByWord;
+	}
+
+	/**
+	 * Sets score_total, score_correct and passed from the session's first
+	 * reviews. Called once when an exam finishes (answer or cleanup).
+	 */
+	private function applyExamScore(Session $session): void {
+		$sessionId = $session->getId() !== null ? (int)$session->getId() : null;
+		$firstByWord = $sessionId !== null ? $this->firstReviewsByWord($sessionId) : [];
+		$total = count($firstByWord);
+		$correct = 0;
+		foreach ($firstByWord as $review) {
+			if ($review->getResult() === 'ok') {
+				$correct++;
+			}
+		}
+		$session->setScoreTotal($total);
+		$session->setScoreCorrect($correct);
+		$session->setPassed($this->examComposer->isPassed($correct, $total) ? 1 : 0);
+	}
+
+	/**
+	 * True when another finished passing exam already validated this lesson
+	 * before the current attempt (badge already earned).
+	 */
+	private function isLessonAlreadyValidated(Session $session): bool {
+		$lessonId = $session->getLessonId();
+		if ($lessonId === null) {
+			return false;
+		}
+		$userId = (string)$session->getUserId();
+		$currentId = $session->getId() !== null ? (int)$session->getId() : null;
+		foreach ($this->sessionMapper->findFinishedExamsByUser($userId) as $exam) {
+			if ((int)$exam->getLessonId() !== (int)$lessonId) {
+				continue;
+			}
+			if ((int)($exam->getPassed() ?? 0) !== 1) {
+				continue;
+			}
+			if ($currentId !== null && (int)$exam->getId() === $currentId) {
+				continue;
+			}
+			return true;
+		}
+		return false;
+	}
+
+	private function isExam(Session $session): bool {
+		return $session->getKind() === Session::KIND_EXAM;
+	}
+
+	/**
+	 * @param array<int, Lesson> $lessonsById
+	 */
+	private function lessonTitle(array $lessonsById, ?int $lessonId): ?string {
+		if ($lessonId === null || !isset($lessonsById[$lessonId])) {
+			return null;
+		}
+		return (string)$lessonsById[$lessonId]->getTitle();
+	}
+
+	/**
+	 * @param list<Lesson> $lessons
+	 * @return array<int, Lesson>
+	 */
+	private function indexLessons(array $lessons): array {
+		$map = [];
+		foreach ($lessons as $lesson) {
+			$map[(int)$lesson->getId()] = $lesson;
+		}
+		return $map;
 	}
 
 	/**

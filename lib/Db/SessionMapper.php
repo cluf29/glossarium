@@ -33,12 +33,15 @@ class SessionMapper extends QBMapper {
 	}
 
 	/**
-	 * The user's current unfinished session, if any (most recent first).
+	 * The user's current unfinished daily session, if any (most recent first).
+	 * Exam sessions are deliberately excluded so they never interfere with the
+	 * daily quiz flow of older clients.
 	 */
 	public function findOpenByUser(string $userId): ?Session {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('*')->from($this->tableName)
 			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter(Session::KIND_DAILY)))
 			->andWhere($qb->expr()->isNull('finished_at'))
 			->orderBy('started_at', 'DESC')
 			->addOrderBy('id', 'DESC')
@@ -48,5 +51,56 @@ class SessionMapper extends QBMapper {
 		} catch (DoesNotExistException) {
 			return null;
 		}
+	}
+
+	/**
+	 * The user's unfinished exam for a given lesson, if any.
+	 */
+	public function findOpenExamByUserAndLesson(string $userId, int $lessonId): ?Session {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->tableName)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter(Session::KIND_EXAM)))
+			->andWhere($qb->expr()->eq('lesson_id', $qb->createNamedParameter($lessonId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNull('finished_at'))
+			->orderBy('started_at', 'DESC')
+			->addOrderBy('id', 'DESC')
+			->setMaxResults(1);
+		try {
+			return $this->findEntity($qb);
+		} catch (DoesNotExistException) {
+			return null;
+		}
+	}
+
+	/**
+	 * All sessions of a user with the given kind (most recent first).
+	 *
+	 * @return Session[]
+	 */
+	public function findByUserAndKind(string $userId, string $kind): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->tableName)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)))
+			->orderBy('started_at', 'DESC')
+			->addOrderBy('id', 'DESC');
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * Finished exam sessions of a user, oldest first (chronological history).
+	 *
+	 * @return Session[]
+	 */
+	public function findFinishedExamsByUser(string $userId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->tableName)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter(Session::KIND_EXAM)))
+			->andWhere($qb->expr()->isNotNull('finished_at'))
+			->orderBy('finished_at', 'ASC')
+			->addOrderBy('id', 'ASC');
+		return $this->findEntities($qb);
 	}
 }

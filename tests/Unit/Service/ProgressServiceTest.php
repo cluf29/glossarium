@@ -14,6 +14,7 @@ use OCA\Glossarium\Db\Lesson;
 use OCA\Glossarium\Db\Progress;
 use OCA\Glossarium\Db\ProgressMapper;
 use OCA\Glossarium\Db\Word;
+use OCA\Glossarium\Service\ExamService;
 use OCA\Glossarium\Service\LibraryService;
 use OCA\Glossarium\Service\ProgressService;
 use OCA\Glossarium\Service\SessionService;
@@ -27,18 +28,41 @@ class ProgressServiceTest extends TestCase {
 	private LibraryService&MockObject $libraryService;
 	private ProgressMapper&MockObject $progressMapper;
 	private SessionService&MockObject $sessionService;
+	private ExamService&MockObject $examService;
 	private ProgressService $service;
 
 	protected function setUp(): void {
 		$this->libraryService = $this->createMock(LibraryService::class);
 		$this->progressMapper = $this->createMock(ProgressMapper::class);
 		$this->sessionService = $this->createMock(SessionService::class);
+		$this->examService = $this->createMock(ExamService::class);
 		$this->service = new ProgressService(
 			$this->libraryService,
 			$this->progressMapper,
 			new SrsScheduler(),
 			$this->sessionService,
+			$this->examService,
 		);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function examStatus(bool $unlocked, bool $validated, int $required): array {
+		return [
+			'unlocked' => $unlocked,
+			'open' => false,
+			'validated' => $validated,
+			'validatedAt' => $validated ? '2027-01-08T17:12:00+00:00' : null,
+			'attempts' => $validated ? 1 : 0,
+			'lastPercent' => $validated ? 100 : null,
+			'lastAttemptAt' => $validated ? '2027-01-08T17:12:00+00:00' : null,
+			'bestPercent' => $validated ? 100 : null,
+			'canRetry' => $unlocked,
+			'retryFrom' => null,
+			'required' => $required,
+			'passPercent' => 80,
+		];
 	}
 
 	private function lesson(int $id, string $title = 'Unit', string $owner = 'papa', int $sortOrder = 0): Lesson {
@@ -90,6 +114,10 @@ class ProgressServiceTest extends TestCase {
 			$this->progress(4, 2, '2027-01-16'),
 			$this->progress(99, 4, '2027-01-01'), // inaccessible word ignored
 		]);
+		$this->examService->method('getExamStatuses')->willReturn([
+			1 => $this->examStatus(false, false, 3),
+			2 => $this->examStatus(false, false, 2),
+		]);
 
 		$result = $this->service->getProgress('fils', self::TODAY);
 
@@ -103,6 +131,7 @@ class ProgressServiceTest extends TestCase {
 				'dueToday' => 2,
 				'mastered' => 1,
 				'byBox' => [1 => 1, 2 => 0, 3 => 0, 4 => 0, 5 => 1],
+				'exam' => $this->examStatus(false, false, 3),
 			],
 			[
 				'lessonId' => 2,
@@ -113,6 +142,7 @@ class ProgressServiceTest extends TestCase {
 				'dueToday' => 0,
 				'mastered' => 0,
 				'byBox' => [1 => 0, 2 => 1, 3 => 0, 4 => 0, 5 => 0],
+				'exam' => $this->examStatus(false, false, 2),
 			],
 		], $result['lessons']);
 		$this->assertSame([
@@ -128,6 +158,7 @@ class ProgressServiceTest extends TestCase {
 		$this->libraryService->method('getAccessibleLibrary')
 			->willReturn(['lessons' => [], 'wordsByLesson' => []]);
 		$this->progressMapper->method('findByUser')->willReturn([]);
+		$this->examService->method('getExamStatuses')->willReturn([]);
 
 		$result = $this->service->getProgress('fils', self::TODAY);
 
@@ -138,6 +169,37 @@ class ProgressServiceTest extends TestCase {
 			'dueToday' => 0,
 			'mastered' => 0,
 			'byBox' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0],
+		], $result['totals']);
+	}
+
+	public function testGetProgressAttachesExamStatusWithoutChangingTotals(): void {
+		$lessons = [$this->lesson(1, 'Unit 1', 'fils')];
+		$wordsByLesson = [1 => [$this->word(1, 1), $this->word(2, 1)]];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$progress = [
+			$this->progress(1, 2, '2027-02-01'),
+			$this->progress(2, 3, '2027-02-01'),
+		];
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn($progress);
+		$this->examService->expects($this->once())->method('getExamStatuses')
+			->with('fils', ['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson], $this->anything(), self::TODAY)
+			->willReturn([1 => $this->examStatus(true, true, 2)]);
+
+		$result = $this->service->getProgress('fils', self::TODAY);
+
+		$this->assertCount(1, $result['lessons']);
+		$lesson = $result['lessons'][0];
+		$this->assertSame($this->examStatus(true, true, 2), $lesson['exam']);
+		$this->assertTrue($lesson['exam']['unlocked']);
+		$this->assertTrue($lesson['exam']['validated']);
+		// Totals remain the historical word counters, no exam keys.
+		$this->assertSame([
+			'total' => 2,
+			'seen' => 2,
+			'dueToday' => 0,
+			'mastered' => 0,
+			'byBox' => [1 => 0, 2 => 1, 3 => 1, 4 => 0, 5 => 0],
 		], $result['totals']);
 	}
 

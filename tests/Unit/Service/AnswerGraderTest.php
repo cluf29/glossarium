@@ -34,6 +34,28 @@ class AnswerGraderTest extends TestCase {
 		$this->assertSame('hello', $this->grader->normalize('hello…'));
 	}
 
+	public function testNormalizeConvertsTypographicDashesToHyphen(): void {
+		$this->assertSame('t-shirt', $this->grader->normalize('T–shirt'));
+		$this->assertSame('t-shirt', $this->grader->normalize('T—shirt'));
+		$this->assertSame('t-shirt', $this->grader->normalize('T−shirt'));
+		$this->assertSame('ice-cream', $this->grader->normalize('ice–cream'));
+		// Regular hyphen is untouched.
+		$this->assertSame('t-shirt', $this->grader->normalize('T-shirt'));
+	}
+
+	public function testNormalizeKeepsApostropheMeaningful(): void {
+		$this->assertNotSame($this->grader->normalize("don't"), $this->grader->normalize('dont'));
+		$this->assertTrue($this->grader->gradeTyping("DON'T", "don't"));
+		$this->assertFalse($this->grader->gradeTyping('dont', "don't"));
+	}
+
+	public function testDictationUsesTheSameTypingCorrection(): void {
+		$this->assertTrue($this->grader->gradeTyping('T–shirt', 'T-shirt'));
+		$this->assertTrue($this->grader->gradeTyping('  t-shirt! ', 'T-shirt'));
+		$this->assertTrue($this->grader->gradeTyping('CHAIR', 'chair'));
+		$this->assertFalse($this->grader->gradeTyping('chare', 'chair'));
+	}
+
 	public function testAcceptedAnswersSplitsSlashSemicolonComma(): void {
 		$this->assertSame(
 			['mum', 'mother', 'ma'],

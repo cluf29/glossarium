@@ -23,6 +23,7 @@ class ProgressService {
 		private readonly ProgressMapper $progressMapper,
 		private readonly SrsScheduler $srsScheduler,
 		private readonly SessionService $sessionService,
+		private readonly ExamService $examService,
 	) {
 	}
 
@@ -33,6 +34,7 @@ class ProgressService {
 		$today ??= $this->srsScheduler->today();
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$progressByWord = $this->indexProgress($this->progressMapper->findByUser($userId));
+		$examStatuses = $this->examService->getExamStatuses($userId, $library, $progressByWord, $today);
 
 		$lessons = [];
 		$totals = [
@@ -52,7 +54,9 @@ class ProgressService {
 				'lessonId' => $lessonId,
 				'title' => $lesson->getTitle(),
 				'role' => $role,
-			], $summary);
+			], $summary, [
+				'exam' => $examStatuses[$lessonId] ?? [],
+			]);
 
 			$totals['total'] += $summary['total'];
 			$totals['seen'] += $summary['seen'];

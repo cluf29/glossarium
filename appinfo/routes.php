@@ -32,6 +32,7 @@ return [
 		['name' => 'session#create',  'url' => '/api/v1/sessions',              'verb' => 'POST'],
 		['name' => 'session#show',    'url' => '/api/v1/sessions/{id}',         'verb' => 'GET'],
 		['name' => 'session#answer',  'url' => '/api/v1/sessions/{id}/answers', 'verb' => 'POST'],
+		['name' => 'exam#create',     'url' => '/api/v1/lessons/{id}/exam',     'verb' => 'POST'],
 		['name' => 'progress#index',  'url' => '/api/v1/progress',              'verb' => 'GET'],
 	],
 ];

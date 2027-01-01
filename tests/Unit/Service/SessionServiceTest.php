@@ -21,6 +21,7 @@ use OCA\Glossarium\Db\Word;
 use OCA\Glossarium\Exception\NotFoundException;
 use OCA\Glossarium\Exception\ValidationException;
 use OCA\Glossarium\Service\AnswerGrader;
+use OCA\Glossarium\Service\ExamComposer;
 use OCA\Glossarium\Service\ExerciseSelector;
 use OCA\Glossarium\Service\LibraryService;
 use OCA\Glossarium\Service\QuizComposer;
@@ -58,17 +59,18 @@ class SessionServiceTest extends TestCase {
 			$this->reviewMapper,
 			$this->libraryService,
 			$composer,
+			new ExamComposer(static fn (array $items): array => $items),
 			new AnswerGrader(),
 			$scheduler,
 			$this->db,
 		);
 	}
 
-	private function lesson(int $id, int $sortOrder = 0): Lesson {
+	private function lesson(int $id, int $sortOrder = 0, ?string $title = null, string $owner = 'papa'): Lesson {
 		$lesson = new Lesson();
 		$lesson->setId($id);
-		$lesson->setOwnerUserId('papa');
-		$lesson->setTitle('Unit ' . $id);
+		$lesson->setOwnerUserId($owner);
+		$lesson->setTitle($title ?? 'Unit ' . $id);
 		$lesson->setSourceLang('en');
 		$lesson->setTargetLang('fr');
 		$lesson->setSortOrder($sortOrder);
@@ -106,6 +108,33 @@ class SessionServiceTest extends TestCase {
 		$session->setFinishedAt($finishedAt);
 		$session->setQueue($queue);
 		return $session;
+	}
+
+	private function examSession(
+		int $id,
+		string $userId,
+		int $lessonId,
+		array $queue,
+		?DateTime $finishedAt = null,
+		?int $passed = null,
+		?int $scoreTotal = null,
+		?int $scoreCorrect = null,
+	): Session {
+		$session = $this->session($id, $userId, $queue, $finishedAt);
+		$session->setKind(Session::KIND_EXAM);
+		$session->setLessonId($lessonId);
+		$session->setPassed($passed);
+		$session->setScoreTotal($scoreTotal);
+		$session->setScoreCorrect($scoreCorrect);
+		return $session;
+	}
+
+	private function dictationItem(int $wordId, bool $retry = false): array {
+		return [
+			'word_id' => $wordId,
+			'exercise' => ExerciseSelector::EXERCISE_DICTATION,
+			'is_retry' => $retry,
+		];
 	}
 
 	private function qcmItem(int $wordId, array $optionIds, bool $retry = false): array {
@@ -195,6 +224,7 @@ class SessionServiceTest extends TestCase {
 
 		$this->assertInstanceOf(Session::class, $inserted);
 		$this->assertSame('fils', $inserted->getUserId());
+		$this->assertSame(Session::KIND_DAILY, $inserted->getKind());
 		$this->assertNull($inserted->getFinishedAt());
 		$this->assertSame('UTC', $inserted->getStartedAt()->getTimezone()->getName());
 		$queue = $inserted->getQueue();
@@ -303,6 +333,7 @@ class SessionServiceTest extends TestCase {
 
 		$this->assertSame([
 			'sessionId' => 9,
+			'kind' => 'daily',
 			'finished' => false,
 			'question' => [
 				'wordId' => 1,
@@ -935,5 +966,330 @@ class SessionServiceTest extends TestCase {
 
 		$this->expectException(NotFoundException::class);
 		$this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 1], self::TODAY);
+	}
+
+	// --- dictation and exam sessions ---
+
+	public function testDailySessionNeverContainsDictation(): void {
+		$words = [$this->word(1, 1, 'chair', 'la chaise')];
+		$this->givenLibrary([$this->lesson(1)], [1 => $words]);
+		$this->sessionMapper->method('findOpenByUser')->willReturn(null);
+		$this->progressMapper->method('findByUser')->willReturn([
+			1 => $this->progress(1, 3, '2027-01-15'),
+		]);
+		$inserted = null;
+		$this->sessionMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Session $session) use (&$inserted): Session {
+				$inserted = $session;
+				$session->setId(41);
+				return $session;
+			});
+
+		$result = $this->service->createOrResume('fils', self::TODAY);
+
+		$this->assertSame('typing', $result['question']['exercise']);
+		$this->assertArrayNotHasKey('spokenText', $result['question']);
+		$this->assertSame('typing', $inserted->getQueue()[0]['exercise']);
+		$this->assertSame(Session::KIND_DAILY, $inserted->getKind());
+	}
+
+	public function testDictationQuestionExposesPromptAndSpokenText(): void {
+		$session = $this->examSession(9, 'fils', 3, [$this->dictationItem(1)]);
+		$words = [$this->word(1, 3, 'chair', 'la chaise')];
+		$this->sessionMapper->method('find')->with(9)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->reviewMapper->method('countBySession')->with(9)->willReturn(0);
+		$this->sessionMapper->expects($this->never())->method('update');
+
+		$state = $this->service->getSession('fils', 9);
+
+		$this->assertSame([
+			'sessionId' => 9,
+			'kind' => 'exam',
+			'finished' => false,
+			'question' => [
+				'wordId' => 1,
+				'exercise' => 'dictation',
+				'direction' => 'fr_en',
+				'prompt' => 'la chaise',
+				'spokenText' => 'chair',
+				'index' => 1,
+				'total' => 1,
+			],
+			'index' => 1,
+			'total' => 1,
+			'lessonId' => 3,
+			'lessonTitle' => 'Unit 2',
+		], $state);
+	}
+
+	public function testExamCorrectDictationLeavesBoxDueDateAndCountersUnchanged(): void {
+		$session = $this->examSession(5, 'fils', 3, [$this->dictationItem(1)]);
+		$words = [$this->word(1, 3, 'T-shirt', 'le t-shirt')];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->allowSessionUpdate();
+		$progress = $this->progress(1, 3, '2027-01-20', 2, 1);
+		$progress->setLastReviewedAt(new DateTime('2027-01-10T10:00:00+00:00'));
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn($progress);
+		$this->progressMapper->expects($this->never())->method('update');
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$review = null;
+		$this->reviewMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Review $r) use (&$review): Review {
+				$review = $r;
+				return $r;
+			});
+		$this->reviewMapper->method('findBySession')->with(5)->willReturn([
+			$this->review(1, 'ok', 'dictation', 3, 3),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([]);
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->expects($this->once())->method('commit');
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => ' t–shirt! '], self::TODAY);
+
+		$this->assertTrue($result['correct']);
+		$this->assertSame('T-shirt', $result['expected']);
+		$this->assertNull($result['next']);
+		$this->assertSame(3, $progress->getBox());
+		$this->assertSame('2027-01-20', $progress->getDueDate());
+		$this->assertSame(2, $progress->getCorrectCount());
+		$this->assertSame(1, $progress->getWrongCount());
+		$this->assertSame('2027-01-10T10:00:00+00:00', $progress->getLastReviewedAt()->format(DateTime::ATOM));
+
+		$this->assertSame('dictation', $review->getExercise());
+		$this->assertSame('ok', $review->getResult());
+		$this->assertSame(3, $review->getBoxBefore());
+		$this->assertSame(3, $review->getBoxAfter());
+
+		$this->assertSame(1, $session->getScoreTotal());
+		$this->assertSame(1, $session->getScoreCorrect());
+		$this->assertSame(1, $session->getPassed());
+		$this->assertNotNull($session->getFinishedAt());
+		$this->assertSame([
+			'total' => 1,
+			'firstTryCorrect' => 1,
+			'wrongWords' => [],
+			'exam' => [
+				'lessonId' => 3,
+				'lessonTitle' => 'Unit 2',
+				'percent' => 100,
+				'required' => 1,
+				'passPercent' => 80,
+				'passed' => true,
+				'alreadyValidated' => false,
+			],
+		], $result['summary']);
+	}
+
+	public function testExamWrongAnswerResetsToBoxOneDueTomorrowWithoutRetry(): void {
+		$session = $this->examSession(5, 'fils', 3, [$this->typingItem(1)]);
+		$words = [$this->word(1, 3, 'chair', 'la chaise')];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->allowSessionUpdate();
+		$progress = $this->progress(1, 3, '2027-01-20', 2, 1);
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn($progress);
+		$updatedProgress = null;
+		$this->progressMapper->expects($this->once())->method('update')
+			->willReturnCallback(function (Progress $p) use (&$updatedProgress): Progress {
+				$updatedProgress = $p;
+				return $p;
+			});
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$review = null;
+		$this->reviewMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Review $r) use (&$review): Review {
+				$review = $r;
+				return $r;
+			});
+		$this->reviewMapper->method('findBySession')->willReturn([
+			$this->review(1, 'wrong', 'typing', 3, 1),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([]);
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 'table'], self::TODAY);
+
+		$this->assertFalse($result['correct']);
+		$this->assertSame('chair', $result['expected']);
+		$this->assertNull($result['next']);
+		$this->assertInstanceOf(Progress::class, $updatedProgress);
+		$this->assertSame(1, $progress->getBox());
+		$this->assertSame('2027-01-16', $progress->getDueDate());
+		$this->assertSame(2, $progress->getCorrectCount());
+		$this->assertSame(2, $progress->getWrongCount());
+		$this->assertSame('UTC', $progress->getLastReviewedAt()->getTimezone()->getName());
+		$this->assertSame('wrong', $review->getResult());
+		$this->assertSame(3, $review->getBoxBefore());
+		$this->assertSame(1, $review->getBoxAfter());
+		// No retry in an exam: the wrong word is not requeued.
+		$this->assertSame([], $session->getQueue());
+		$this->assertSame(1, $session->getScoreTotal());
+		$this->assertSame(0, $session->getScoreCorrect());
+		$this->assertSame(0, $session->getPassed());
+		$this->assertSame([
+			'total' => 1,
+			'firstTryCorrect' => 0,
+			'wrongWords' => [
+				['wordId' => 1, 'sourceText' => 'chair', 'targetText' => 'la chaise'],
+			],
+			'exam' => [
+				'lessonId' => 3,
+				'lessonTitle' => 'Unit 2',
+				'percent' => 0,
+				'required' => 1,
+				'passPercent' => 80,
+				'passed' => false,
+				'alreadyValidated' => false,
+			],
+		], $result['summary']);
+	}
+
+	public function testExamWrongAnswerOnMultiWordExamMovesToNextQuestionWithoutRetry(): void {
+		$session = $this->examSession(5, 'fils', 3, [
+			$this->dictationItem(1),
+			$this->typingItem(2),
+		]);
+		$words = [
+			$this->word(1, 3, 'chair', 'la chaise'),
+			$this->word(2, 3, 'ice cream', 'la glace'),
+		];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->allowSessionUpdate();
+		$progress = $this->progress(1, 2, '2027-01-20', 0, 0);
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn($progress);
+		$this->progressMapper->method('update')->willReturnCallback(static fn (Progress $p): Progress => $p);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->reviewMapper->method('insert')->willReturnCallback(static fn (Review $r): Review => $r);
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 'chare'], self::TODAY);
+
+		$this->assertFalse($result['correct']);
+		$this->assertArrayNotHasKey('summary', $result);
+		$this->assertSame([$this->typingItem(2)], $session->getQueue());
+		$this->assertNull($session->getFinishedAt());
+		$this->assertNull($session->getPassed());
+		$this->assertSame(2, $result['next']['wordId']);
+		$this->assertSame('fr_en', $result['next']['direction']);
+		$this->assertSame('la glace', $result['next']['prompt']);
+		$this->assertSame(2, $result['next']['index']);
+		$this->assertSame(2, $result['next']['total']);
+		$this->assertArrayNotHasKey('spokenText', $result['next']);
+	}
+
+	public function testExamSummaryReportsLessonAlreadyValidatedByPriorPass(): void {
+		$session = $this->examSession(5, 'fils', 3, [$this->typingItem(1)]);
+		$words = [$this->word(1, 3, 'chair', 'la chaise')];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->allowSessionUpdate();
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn(null);
+		$this->progressMapper->method('insert')->willReturnCallback(static fn (Progress $p): Progress => $p);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->reviewMapper->method('insert')->willReturnCallback(static fn (Review $r): Review => $r);
+		$this->reviewMapper->method('findBySession')->with(5)->willReturn([
+			$this->review(1, 'ok', 'typing', 0, 1),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->with('fils')->willReturn([
+			$this->examSession(2, 'fils', 3, [], new DateTime('2027-01-08T17:12:00+00:00'), 1, 1, 1),
+			$session,
+		]);
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 'chair'], self::TODAY);
+
+		$summary = $result['summary'];
+		$this->assertTrue($summary['exam']['passed']);
+		$this->assertTrue($summary['exam']['alreadyValidated']);
+	}
+
+	public function testGetSessionRemovesDeletedWordAndPreservesDictation(): void {
+		$session = $this->examSession(9, 'fils', 3, [
+			$this->dictationItem(99),
+			$this->dictationItem(1),
+		]);
+		$words = [$this->word(1, 3, 'chair', 'la chaise')];
+		$this->sessionMapper->method('find')->with(9)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->reviewMapper->method('countBySession')->with(9)->willReturn(0);
+		$this->sessionMapper->expects($this->once())->method('update')
+			->willReturnCallback(static fn (Session $s): Session => $s);
+
+		$state = $this->service->getSession('fils', 9);
+
+		$this->assertSame([$this->dictationItem(1)], $session->getQueue());
+		$this->assertSame('dictation', $state['question']['exercise']);
+		$this->assertSame('chair', $state['question']['spokenText']);
+		$this->assertSame(1, $state['question']['index']);
+		$this->assertSame(1, $state['question']['total']);
+	}
+
+	public function testExamWithAllQueueWordsDeletedFinishesAtZero(): void {
+		$session = $this->examSession(9, 'fils', 3, [$this->dictationItem(99)]);
+		$this->sessionMapper->method('find')->with(9)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => [$this->word(1, 3)]]);
+		$this->reviewMapper->method('countBySession')->with(9)->willReturn(0);
+		$this->reviewMapper->method('findBySession')->with(9)->willReturn([]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([]);
+		$this->sessionMapper->expects($this->once())->method('update')
+			->willReturnCallback(static fn (Session $s): Session => $s);
+
+		$state = $this->service->getSession('fils', 9);
+
+		$this->assertTrue($state['finished']);
+		$this->assertNotSame(null, $session->getFinishedAt());
+		$this->assertSame(0, $session->getScoreTotal());
+		$this->assertSame(0, $session->getScoreCorrect());
+		$this->assertSame(0, $session->getPassed());
+		$this->assertSame(0, $state['summary']['total']);
+		$this->assertSame('exam', $state['kind']);
+		$this->assertSame(3, $state['lessonId']);
+		$this->assertSame('Unit 2', $state['lessonTitle']);
+		$this->assertSame([
+			'lessonId' => 3,
+			'lessonTitle' => 'Unit 2',
+			'percent' => 0,
+			'required' => 0,
+			'passPercent' => 80,
+			'passed' => false,
+			'alreadyValidated' => false,
+		], $state['summary']['exam']);
+	}
+
+	public function testExamFinishedSessionStateIncludesKindLessonAndSummary(): void {
+		$session = $this->examSession(
+			9,
+			'fils',
+			3,
+			[],
+			new DateTime('2027-01-15T08:30:00+00:00'),
+			1,
+			2,
+			2,
+		);
+		$words = [
+			$this->word(1, 3, 'chair', 'la chaise'),
+			$this->word(2, 3, 'table', 'la table'),
+		];
+		$this->sessionMapper->method('find')->with(9)->willReturn($session);
+		$this->givenLibrary([$this->lesson(3, 0, 'Unit 2')], [3 => $words]);
+		$this->reviewMapper->method('countBySession')->with(9)->willReturn(2);
+		$this->reviewMapper->method('findBySession')->with(9)->willReturn([
+			$this->review(1, 'ok', 'dictation', 3, 3),
+			$this->review(2, 'ok', 'typing', 3, 3),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([$session]);
+
+		$state = $this->service->getSession('fils', 9);
+
+		$this->assertTrue($state['finished']);
+		$this->assertSame('exam', $state['kind']);
+		$this->assertSame(3, $state['lessonId']);
+		$this->assertSame('Unit 2', $state['lessonTitle']);
+		$this->assertTrue($state['summary']['exam']['passed']);
+		$this->assertFalse($state['summary']['exam']['alreadyValidated']);
+		$this->assertSame(100, $state['summary']['exam']['percent']);
+		$this->assertSame(2, $state['summary']['exam']['required']);
 	}
 }
