@@ -37,6 +37,12 @@ use Throwable;
  * box 1 due tomorrow).
  */
 class SessionService {
+	/**
+	 * Maximum accepted answer length (characters). Matches the word text
+	 * scale and keeps normalisation bounded on hostile payloads.
+	 */
+	public const MAX_ANSWER_LENGTH = 500;
+
 	public function __construct(
 		private readonly SessionMapper $sessionMapper,
 		private readonly ProgressMapper $progressMapper,
@@ -183,6 +189,12 @@ class SessionService {
 		$answer = $data['answer'] ?? null;
 		if ($answer === null) {
 			throw new ValidationException('La réponse est requise');
+		}
+		if (is_string($answer) && (
+			strlen($answer) > self::MAX_ANSWER_LENGTH * 4
+			|| mb_strlen($answer, 'UTF-8') > self::MAX_ANSWER_LENGTH
+		)) {
+			throw new ValidationException('La réponse est trop longue');
 		}
 		if ($exercise === ExerciseSelector::EXERCISE_QCM) {
 			$answerId = $this->parseInt($answer);
