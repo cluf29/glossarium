@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Faire tester la v1.0.0 à Lucas (examen, dictée, ludique) ; recette E2E examen sur nextcloud_home"
+prochaine_action: "Faire tester la v1.0.1 à Lucas (examen, dictée, ludique) ; recette E2E examen sur nextcloud_home ; CI/Dependabot sur l'app"
 maj: 2027-01-01
 session:
 ---
@@ -90,9 +90,13 @@ id app Nextcloud `glossarium`.
 - **Automation mensuelle** : audit sécurité le 1er du mois 09:00
   (`aut_2d2767e7a001syscnyPm7xGL9t`, sous-agent, même cadre que Vinarium) →
   `notes/audit-securite-<AAAA-MM>.md`.
-- **Audit sécurité v1.0.0 (2027-01-01)** : code — 1 constat moyen
-  (`AnswerGrader::expandParentheses` 2^N, correction en cours), 8 faibles
-  notés ; pas de critique/élevé ; dépendances et secrets en cours.
+- **Audit sécurité v1.0.0 (2027-01-01)** : rapport
+  `notes/audit-securite-2027-01.md` — aucun critique/élevé ; 3 moyens
+  corrigés (`AnswerGrader` 2^N + borne réponse `d1a85cc`, note keystore et
+  identifiants réels sortis du dépôt Android public `10d65b5`) ; 15 faibles
+  notés (dont 2 corrigés : `@nextcloud/l10n` dédupliqué, `.gitignore`
+  durci) ; **v1.0.1** publiée. Reste : historique du dépôt Android (décision
+  Lucas), CI/Dependabot sur l'app Nextcloud.
 
 ## Références
 
