@@ -4,7 +4,10 @@ Date : 2027-01-01. Demande Lucas : « est-ce possible de faire en sorte qu'il y 
 une sorte de rappel obligatoire de leçon et que tant que la leçon n'est pas
 faite, interdiction de faire autre chose sur le smartphone ? »
 
-Statut : **cadrage, rien n'est implémenté**. Décisions attendues §6.
+Statut : **abandonné** — décision Lucas du 2027-01-01 (« on laisse tomber
+l'idée »). Le coût (reset usine + Device Owner) n'en valait pas la peine ;
+rien n'a été implémenté. Le document reste pour la trace : si l'idée revient,
+le seul mécanisme fiable est le Device Owner (§3).
 
 ## 1. Réponse courte
 
