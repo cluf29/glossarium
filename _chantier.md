@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Cadrage v1.1 (examen de leçon, écriture/dictée, ludique) ; unités suivantes du manuel quand photos"
+prochaine_action: "Cadrage v1.0 (examen de leçon, écriture/dictée, ludique) ; unités suivantes du manuel quand photos"
 maj: 2027-01-01
 session:
 ---
@@ -67,10 +67,11 @@ id app Nextcloud `glossarium`.
   programme injecté dans `lucas.salamin` (14 leçons, 143 mots) et partagé à
   `toni.salamin` ; **v0.1.0 publiée** (branche `public`, tag, release GitHub
   avec tarball).
-- **v1.1 (demande Lucas 2027-01-01)** : examen de leçon (valider la
+- **v1.0 (demande Lucas 2027-01-01)** : examen de leçon (valider la
   connaissance), exercices d'écriture (dictée), ludique (XP, série, mascotte…)
-  — cadrage `06-decisions/2027-01-01-cadrage-v1.1.md` (en cours). L'app Android
-  suit (v0.1.1 validée sur téléphone par Lucas le 2027-01-01).
+  — cadrage `06-decisions/2027-01-01-cadrage-v1.0.md` (en cours). La 0.1.x
+  livrée (Nextcloud 0.1.0 / Android 0.1.1) est le prototype ; la v1.0 est la
+  cible « top ».
 - **Automation hebdo** : revue d'idées dimanche 18:00 Europe/Zurich
   (`aut_2d261455d0012sVocGIV2cMVEm`, sous-agent) → `notes/revue-hebdo.md`.
 
