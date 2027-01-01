@@ -12,6 +12,7 @@ namespace OCA\Glossarium\Tests\Unit\Service;
 use DateTime;
 use OCA\Glossarium\Db\Word;
 use OCA\Glossarium\Service\ExerciseSelector;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class ExerciseSelectorTest extends TestCase {
@@ -60,11 +61,44 @@ class ExerciseSelectorTest extends TestCase {
 		}
 	}
 
-	public function testBoxThreeToFiveSingleWordUsesTyping(): void {
+	public function testBoxThreeToFiveAlternateDictationAndTypingByWordIdAndBoxParity(): void {
 		$pool = $this->pool();
-		foreach ([3, 4, 5] as $box) {
+		// Word 1: (1 + 3) even -> dictation, (1 + 4) odd -> typing.
+		$expectedForWord1 = [
+			3 => ExerciseSelector::EXERCISE_DICTATION,
+			4 => ExerciseSelector::EXERCISE_TYPING,
+			5 => ExerciseSelector::EXERCISE_DICTATION,
+		];
+		foreach ($expectedForWord1 as $box => $exercise) {
 			$result = $this->selector()->select($pool[0], $box, $pool);
-			$this->assertSame(ExerciseSelector::EXERCISE_TYPING, $result['exercise'], 'box ' . $box);
+			$this->assertSame($exercise, $result['exercise'], 'word 1 box ' . $box);
+			$this->assertSame([], $result['optionIds']);
+		}
+		// Word 2 flips the parity for the same boxes.
+		$expectedForWord2 = [
+			3 => ExerciseSelector::EXERCISE_TYPING,
+			4 => ExerciseSelector::EXERCISE_DICTATION,
+			5 => ExerciseSelector::EXERCISE_TYPING,
+		];
+		foreach ($expectedForWord2 as $box => $exercise) {
+			$result = $this->selector()->select($pool[1], $box, $pool);
+			$this->assertSame($exercise, $result['exercise'], 'word 2 box ' . $box);
+			$this->assertSame([], $result['optionIds']);
+		}
+	}
+
+	public function testBoxThreeToFiveIneligibleSingleWordNeverUsesDictation(): void {
+		$ineligible = [
+			$this->word(2, 1, 'grey/gray', 'gris'),
+			$this->word(2, 1, '(one)', 'une heure'),
+			$this->word(2, 1, 'a', 'un'),
+			$this->word(2, 1, '42', 'quarante-deux'),
+		];
+		foreach ($ineligible as $word) {
+			// Box 4 with word id 2 has even parity, so eligibility is the only
+			// reason dictation is not selected.
+			$result = $this->selector()->select($word, 4, [$word]);
+			$this->assertSame(ExerciseSelector::EXERCISE_TYPING, $result['exercise'], $word->getSourceText());
 			$this->assertSame([], $result['optionIds']);
 		}
 	}
@@ -170,6 +204,32 @@ class ExerciseSelectorTest extends TestCase {
 		// Same-lesson candidates [2, 3, 4, 5] reversed to [5, 4, 3, 2], the
 		// first three are kept: options [1, 5, 4, 3] then reversed.
 		$this->assertSame([3, 4, 5, 1], $result['optionIds']);
+	}
+
+	/**
+	 * @return iterable<string, array{0: string, 1: bool}>
+	 */
+	public static function dictationCases(): iterable {
+		yield 'chair' => ['chair', true];
+		yield 'T-shirt' => ['T-shirt', true];
+		yield 'T–shirt en dash' => ['T–shirt', true];
+		yield "o'clock" => ["o'clock", true];
+		yield 'padded word' => ['  apple  ', true];
+		yield 'two words' => ['ice cream', false];
+		yield 'slash alternatives' => ['grey / gray', false];
+		yield 'semicolon alternatives' => ['mum; mother', false];
+		yield 'comma alternatives' => ['big, large', false];
+		yield 'parentheses' => ["(one) o'clock", false];
+		yield 'single letter' => ['a', false];
+		yield 'empty' => ['', false];
+		yield 'spaces only' => ['   ', false];
+		yield 'digits only' => ['42', false];
+		yield 'hyphen only' => ['--', false];
+	}
+
+	#[DataProvider('dictationCases')]
+	public function testIsDictationEligible(string $source, bool $expected): void {
+		$this->assertSame($expected, ExerciseSelector::isDictationEligible($source));
 	}
 
 	public function testDefaultShuffleStillBuildsValidOptionSet(): void {

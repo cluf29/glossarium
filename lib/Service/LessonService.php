@@ -378,10 +378,24 @@ class LessonService {
 	 * @return array<string, mixed>
 	 */
 	private function lessonSummary(Lesson $lesson, string $role, int $wordCount): array {
-		return array_merge($lesson->jsonSerialize(), [
+		return array_merge($this->serializeLesson($lesson, $role), [
 			'role' => $role,
 			'wordCount' => $wordCount,
 		]);
+	}
+
+	/**
+	 * Shared lessons do not expose the owner's Nextcloud user id; owned
+	 * lessons keep it for the owner's own data.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function serializeLesson(Lesson $lesson, string $role): array {
+		$data = $lesson->jsonSerialize();
+		if ($role === self::ROLE_SHARED) {
+			unset($data['ownerUserId']);
+		}
+		return $data;
 	}
 
 	/**
@@ -418,7 +432,7 @@ class LessonService {
 				'seen' => $progress !== null,
 			]);
 		}
-		return array_merge($lesson->jsonSerialize(), [
+		return array_merge($this->serializeLesson($lesson, $role), [
 			'role' => $role,
 			'wordCount' => count($words),
 			'words' => $serializedWords,

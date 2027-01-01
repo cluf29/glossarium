@@ -362,7 +362,7 @@ class QuizComposerTest extends TestCase {
 		$this->assertSame(ExerciseSelector::EXERCISE_QCM, $byWord[1]['exercise']);
 		$this->assertCount(4, $byWord[1]['option_ids']);
 		$this->assertContains(1, $byWord[1]['option_ids']);
-		// Box 3 single word -> typing, no options.
+		// Box 3 single word, odd (2 + 3) parity -> typing, no options.
 		$this->assertSame(ExerciseSelector::EXERCISE_TYPING, $byWord[2]['exercise']);
 		$this->assertArrayNotHasKey('option_ids', $byWord[2]);
 		// Box 4 phrase -> QCM.
@@ -374,6 +374,45 @@ class QuizComposerTest extends TestCase {
 			$this->assertCount(4, $byWord[$newWordId]['option_ids']);
 			$this->assertContains($newWordId, $byWord[$newWordId]['option_ids']);
 		}
+	}
+
+	public function testDailyProductionBoxesAlternateDictationAndTypingDeterministically(): void {
+		$lesson = $this->lesson(1);
+		$words = [
+			$this->word(10, 1, 'chair', 'la chaise', 0), // box 3, 13 odd -> typing
+			$this->word(11, 1, 'table', 'la table', 1), // box 3, 14 even -> dictation
+			$this->word(12, 1, 'door', 'la porte', 2), // box 4, 16 even -> dictation
+			$this->word(13, 1, 'window', 'la fenêtre', 3), // box 5, 18 even -> dictation
+			$this->word(14, 1, 'garden', 'le jardin', 4), // box 5, 19 odd -> typing
+			$this->word(16, 1, 'grey/gray', 'gris', 5), // box 4, 20 even but ineligible -> typing
+			$this->word(17, 1, 'big cat', 'gros chat', 6), // phrase -> QCM
+		];
+		$progress = [
+			10 => $this->progress(10, 3, '2027-01-14'),
+			11 => $this->progress(11, 3, '2027-01-14'),
+			12 => $this->progress(12, 4, '2027-01-14'),
+			13 => $this->progress(13, 5, '2027-01-14'),
+			14 => $this->progress(14, 5, '2027-01-14'),
+			16 => $this->progress(16, 4, '2027-01-14'),
+			17 => $this->progress(17, 5, '2027-01-14'),
+		];
+
+		$queue = $this->composer()->compose([$lesson], [1 => $words], $progress, self::TODAY);
+
+		$byWord = [];
+		foreach ($queue as $item) {
+			$byWord[$item['word_id']] = $item;
+		}
+		$this->assertSame(ExerciseSelector::EXERCISE_TYPING, $byWord[10]['exercise']);
+		$this->assertArrayNotHasKey('option_ids', $byWord[10]);
+		$this->assertSame(ExerciseSelector::EXERCISE_DICTATION, $byWord[11]['exercise']);
+		$this->assertArrayNotHasKey('option_ids', $byWord[11]);
+		$this->assertSame(ExerciseSelector::EXERCISE_DICTATION, $byWord[12]['exercise']);
+		$this->assertSame(ExerciseSelector::EXERCISE_DICTATION, $byWord[13]['exercise']);
+		$this->assertSame(ExerciseSelector::EXERCISE_TYPING, $byWord[14]['exercise']);
+		$this->assertSame(ExerciseSelector::EXERCISE_TYPING, $byWord[16]['exercise']);
+		$this->assertSame(ExerciseSelector::EXERCISE_QCM, $byWord[17]['exercise']);
+		$this->assertArrayHasKey('option_ids', $byWord[17]);
 	}
 
 	public function testLoneNewWordFallsBackToTyping(): void {

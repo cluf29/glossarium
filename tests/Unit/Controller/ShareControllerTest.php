@@ -56,7 +56,7 @@ class ShareControllerTest extends TestCase {
 
 	public function testCreateReturns201(): void {
 		$this->request->method('getParam')->with('userId')->willReturn('fils');
-		$share = ['userId' => 'fils', 'displayName' => 'Fils', 'createdAt' => '2027-01-01T10:00:00+00:00'];
+		$share = ['userId' => 'fils', 'createdAt' => '2027-01-01T10:00:00+00:00'];
 		$this->service->expects($this->once())->method('addShare')->with('papa', 'fils')->willReturn($share);
 
 		$response = $this->controller()->create();
@@ -109,7 +109,7 @@ class ShareControllerTest extends TestCase {
 		$response = $controller->create();
 
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
-		$this->assertStringContainsString('introuvable', $response->getData()['error']);
+		$this->assertSame(ShareService::SHARE_ERROR, $response->getData()['error']);
 	}
 
 	public function testDestroyReturns204(): void {

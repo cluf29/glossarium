@@ -1073,7 +1073,7 @@ class SessionServiceTest extends TestCase {
 
 	// --- dictation and exam sessions ---
 
-	public function testDailySessionNeverContainsDictation(): void {
+	public function testDailySessionUsesDictationForEligibleWordWithEvenParity(): void {
 		$words = [$this->word(1, 1, 'chair', 'la chaise')];
 		$this->givenLibrary([$this->lesson(1)], [1 => $words]);
 		$this->sessionMapper->method('findOpenByUser')->willReturn(null);
@@ -1090,10 +1090,87 @@ class SessionServiceTest extends TestCase {
 
 		$result = $this->service->createOrResume('fils', self::TODAY);
 
-		$this->assertSame('typing', $result['question']['exercise']);
-		$this->assertArrayNotHasKey('spokenText', $result['question']);
-		$this->assertSame('typing', $inserted->getQueue()[0]['exercise']);
+		$question = $result['question'];
+		$this->assertSame([
+			'wordId' => 1,
+			'exercise' => 'dictation',
+			'direction' => 'fr_en',
+			'prompt' => 'la chaise',
+			'spokenText' => 'chair',
+			'index' => 1,
+			'total' => 1,
+		], $question);
+		$this->assertSame([$this->dictationItem(1)], $inserted->getQueue());
 		$this->assertSame(Session::KIND_DAILY, $inserted->getKind());
+	}
+
+	public function testDailySessionKeepsTypingForEligibleWordWithOddParity(): void {
+		$words = [$this->word(2, 1, 'chair', 'la chaise')];
+		$this->givenLibrary([$this->lesson(1)], [1 => $words]);
+		$this->sessionMapper->method('findOpenByUser')->willReturn(null);
+		$this->progressMapper->method('findByUser')->willReturn([
+			2 => $this->progress(2, 3, '2027-01-15'),
+		]);
+		$inserted = null;
+		$this->sessionMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Session $session) use (&$inserted): Session {
+				$inserted = $session;
+				$session->setId(42);
+				return $session;
+			});
+
+		$result = $this->service->createOrResume('fils', self::TODAY);
+
+		$question = $result['question'];
+		$this->assertSame('typing', $question['exercise']);
+		$this->assertSame('fr_en', $question['direction']);
+		$this->assertSame('la chaise', $question['prompt']);
+		$this->assertArrayNotHasKey('spokenText', $question);
+		$this->assertSame([$this->typingItem(2)], $inserted->getQueue());
+		$this->assertSame(Session::KIND_DAILY, $inserted->getKind());
+	}
+
+	public function testDailyDictationWrongAnswerGradesTextAndRequeuesSameDictation(): void {
+		$session = $this->session(5, 'fils', [$this->dictationItem(1)]);
+		$words = [$this->word(1, 5, 'chair', 'la chaise')];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(5)], [5 => $words]);
+		$this->allowSessionUpdate();
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn(null);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$insertedProgress = null;
+		$this->progressMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Progress $progress) use (&$insertedProgress): Progress {
+				$insertedProgress = $progress;
+				return $progress;
+			});
+		$review = null;
+		$this->reviewMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Review $r) use (&$review): Review {
+				$review = $r;
+				return $r;
+			});
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 'chare'], self::TODAY);
+
+		$this->assertFalse($result['correct']);
+		$this->assertSame('chair', $result['expected']);
+		$this->assertArrayNotHasKey('summary', $result);
+		$this->assertSame(1, $result['next']['wordId']);
+		$this->assertSame('dictation', $result['next']['exercise']);
+		$this->assertSame('la chaise', $result['next']['prompt']);
+		$this->assertSame('chair', $result['next']['spokenText']);
+		$this->assertSame(2, $result['next']['index']);
+		$this->assertSame(2, $result['next']['total']);
+		$this->assertSame([$this->dictationItem(1, true)], $session->getQueue());
+		$this->assertInstanceOf(Progress::class, $insertedProgress);
+		$this->assertSame(1, $insertedProgress->getBox());
+		$this->assertSame('2027-01-16', $insertedProgress->getDueDate());
+		$this->assertInstanceOf(Review::class, $review);
+		$this->assertSame('dictation', $review->getExercise());
+		$this->assertSame('wrong', $review->getResult());
+		$this->assertSame(0, $review->getBoxBefore());
+		$this->assertSame(1, $review->getBoxAfter());
 	}
 
 	public function testDictationQuestionExposesPromptAndSpokenText(): void {

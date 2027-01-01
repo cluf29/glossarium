@@ -25,7 +25,8 @@ export interface Word {
 
 export interface LessonSummary {
 	id: number
-	ownerUserId: string
+	// Present for owned lessons, omitted by the server for shared lessons.
+	ownerUserId?: string
 	title: string
 	description: string | null
 	sourceLang: string
@@ -69,7 +70,8 @@ export interface ImportResult {
 
 export interface ShareEntry {
 	userId: string
-	displayName: string
+	// Returned by the list endpoint; omitted on the POST /shares response.
+	displayName?: string
 	createdAt: string | null
 }
 

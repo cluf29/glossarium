@@ -465,6 +465,83 @@ describe('QuizView', () => {
 		expect(wrapper.findAll('.quiz-view__confetti-piece')).toHaveLength(12)
 	})
 
+	it('renders a dictation question in a daily session without exam labels and completes the summary', async () => {
+		createSession.mockResolvedValue({ sessionId: 12, question: dictationQuestion })
+		submitAnswer
+			.mockResolvedValueOnce({
+				correct: false,
+				expected: 'chair',
+				next: { ...dictationQuestion, index: 2, total: 2 },
+			})
+			.mockResolvedValueOnce({
+				correct: true,
+				expected: 'chair',
+				next: null,
+				summary: {
+					total: 1,
+					firstTryCorrect: 0,
+					wrongWords: [{ wordId: 30, sourceText: 'chair', targetText: 'la chaise' }],
+					xpGained: 20,
+					gamification,
+				},
+			})
+
+		const wrapper = mountQuiz()
+		await flushPromises()
+
+		expect(createSession).toHaveBeenCalledTimes(1)
+		expect(wrapper.find('.quiz-view__exam-header').exists()).toBe(false)
+		expect(wrapper.find('.quiz-view__exam-title').exists()).toBe(false)
+		expect(wrapper.find('.quiz-view__instruction').text()).toBe('Écoute et écris le mot en anglais.')
+		expect(wrapper.find('.quiz-view__prompt').text()).toBe('la chaise')
+		expect(wrapper.find('.quiz-view__progress-label').text()).toBe('1 / 10')
+
+		// Auto-listen once, replayable with the button, English word never shown.
+		expect(speech.speak).toHaveBeenCalledTimes(1)
+		expect(speech.speak).toHaveBeenCalledWith('chair')
+		expect(wrapper.html()).not.toContain('chair')
+		const listen = wrapper.find('.listen-button')
+		expect(listen.exists()).toBe(true)
+		expect(listen.attributes('aria-label')).toBe('Écouter le mot')
+		await listen.trigger('click')
+		expect(speech.speak).toHaveBeenCalledTimes(2)
+
+		const input = wrapper.find('.quiz-view__input')
+		expect(input.exists()).toBe(true)
+		await input.setValue('chare')
+		await buttonByText(wrapper, 'Valider').trigger('click')
+		await flushPromises()
+
+		expect(submitAnswer).toHaveBeenCalledWith(12, { wordId: 30, answer: 'chare' })
+		const feedback = wrapper.find('.quiz-view__feedback--wrong')
+		expect(feedback.text()).toContain('Presque !')
+		expect(feedback.text()).toContain('chair')
+		expect(feedback.text()).toContain('on reverra ce mot')
+
+		await buttonByText(wrapper, 'Suivant').trigger('click')
+		expect(wrapper.find('.quiz-view__retry').exists()).toBe(true)
+		expect(wrapper.find('.quiz-view__instruction').text()).toBe('Écoute et écris le mot en anglais.')
+		expect(wrapper.find('.quiz-view__prompt').text()).toBe('la chaise')
+		expect(speech.speak).toHaveBeenCalledTimes(3)
+
+		await wrapper.find('.quiz-view__input').setValue('chair')
+		await buttonByText(wrapper, 'Valider').trigger('click')
+		await flushPromises()
+		await buttonByText(wrapper, 'Suivant').trigger('click')
+
+		const summary = wrapper.find('.quiz-view__summary')
+		expect(summary.exists()).toBe(true)
+		expect(summary.text()).toContain('Session terminée !')
+		expect(summary.text()).not.toContain('Examen')
+		expect(wrapper.find('.quiz-view__exam-panel').exists()).toBe(false)
+		expect(summary.text()).toContain('+20 XP')
+		expect(summary.text()).toContain('Les mots à revoir')
+		expect(summary.text()).toContain('chair')
+
+		await buttonByText(wrapper, 'Retour à l\'accueil').trigger('click')
+		expect(pushMock).toHaveBeenCalledWith({ name: 'learn' })
+	})
+
 	it('starts an exam through createExam and renders the dictation question', async () => {
 		createExam.mockResolvedValue(examStart)
 

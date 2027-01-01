@@ -23,7 +23,8 @@ the lessons owned by the authenticated user), updates its metadata when it
 differs, and imports only the words not already present in the lesson
 (matched by sourceText + targetText). Running the script again is therefore
 idempotent. When --share-with is given, the notebook is shared with that
-Nextcloud user (also idempotent server-side).
+Nextcloud user (an existing share is left as-is, so re-running stays
+idempotent). The Nextcloud base URL is mandatory via --base-url.
 
 Authentication: Nextcloud app password through HTTP Basic auth, with the
 `OCS-APIRequest: true` header required by Nextcloud for non-session clients.
@@ -41,7 +42,6 @@ import urllib.error
 import urllib.request
 
 API_PREFIX = "/index.php/apps/glossarium/api/v1"
-DEFAULT_BASE_URL = os.environ.get("BASE_URL", "https://nextcloud.my-vth.ch")
 LANG_PATTERN = re.compile(r"^[a-z]{2}$")
 WHITESPACE_PATTERN = re.compile(r"\s+")
 
@@ -277,8 +277,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--base-url",
-        default=DEFAULT_BASE_URL,
-        help=f"Nextcloud base URL (default: {DEFAULT_BASE_URL})",
+        required=True,
+        help="Nextcloud base URL (e.g. https://nextcloud.example.org)",
     )
     parser.add_argument("--user", required=True, help="Nextcloud user id owning the notebook")
     credentials = parser.add_mutually_exclusive_group()
@@ -357,12 +357,19 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"           skipped line {skipped.get('line', '?')}: {skipped.get('reason', '?')}")
 
         if args.share_with:
-            share = api.request("POST", "/shares", {"userId": args.share_with})
-            if isinstance(share, dict):
-                display = share.get("displayName") or share.get("userId")
-                print(f"[share  ] notebook shared with {share.get('userId')} ({display})")
+            shares = api.request("GET", "/shares")
+            already_shared = isinstance(shares, list) and any(
+                isinstance(entry, dict) and entry.get("userId") == args.share_with
+                for entry in shares
+            )
+            if already_shared:
+                print(f"[share  ] notebook already shared with {args.share_with}")
             else:
-                print(f"[share  ] notebook shared with {args.share_with}")
+                share = api.request("POST", "/shares", {"userId": args.share_with})
+                if isinstance(share, dict):
+                    print(f"[share  ] notebook shared with {share.get('userId', args.share_with)}")
+                else:
+                    print(f"[share  ] notebook shared with {args.share_with}")
 
         print(
             f"Done: {len(lessons)} lessons ({totals['created']} created, "

@@ -139,30 +139,29 @@ class ExamComposerTest extends TestCase {
 		$this->assertSame([], $this->composer()->compose([]));
 	}
 
-	/**
-	 * @return iterable<string, array{0: string, 1: bool}>
-	 */
-	public static function dictationCases(): iterable {
-		yield 'chair' => ['chair', true];
-		yield 'T-shirt' => ['T-shirt', true];
-		yield 'T–shirt en dash' => ['T–shirt', true];
-		yield "o'clock" => ["o'clock", true];
-		yield 'padded word' => ['  apple  ', true];
-		yield 'two words' => ['ice cream', false];
-		yield 'slash alternatives' => ['grey / gray', false];
-		yield 'semicolon alternatives' => ['mum; mother', false];
-		yield 'comma alternatives' => ['big, large', false];
-		yield 'parentheses' => ["(one) o'clock", false];
-		yield 'single letter' => ['a', false];
-		yield 'empty' => ['', false];
-		yield 'spaces only' => ['   ', false];
-		yield 'digits only' => ['42', false];
-		yield 'hyphen only' => ['--', false];
-	}
-
-	#[DataProvider('dictationCases')]
-	public function testIsDictationEligible(string $source, bool $expected): void {
-		$this->assertSame($expected, $this->composer()->isDictationEligible($source));
+	public function testIsDictationEligibleDelegatesToTheSingleSharedRule(): void {
+		$cases = [
+			'chair' => true,
+			'T-shirt' => true,
+			"o'clock" => true,
+			'ice cream' => false,
+			'grey / gray' => false,
+			"(one) o'clock" => false,
+			'a' => false,
+			'' => false,
+		];
+		foreach ($cases as $source => $expected) {
+			$this->assertSame(
+				$expected,
+				ExerciseSelector::isDictationEligible($source),
+				'ExerciseSelector: ' . $source,
+			);
+			$this->assertSame(
+				$expected,
+				$this->composer()->isDictationEligible($source),
+				'ExamComposer: ' . $source,
+			);
+		}
 	}
 
 	/**

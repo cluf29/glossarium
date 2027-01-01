@@ -14,8 +14,9 @@ use OCA\Glossarium\Db\Word;
 
 /**
  * Deterministic exercise choice:
- *   - never seen / box 1-2 / phrase  -> QCM EN->FR
- *   - box 3-5 and single word        -> typing FR->EN
+ *   - never seen / box 0-2 / phrase  -> QCM EN->FR
+ *   - box 3-5 and single word        -> typing FR->EN, or dictation for
+ *     dictation-eligible words when (word id + box) is even
  *   - typing is never used for a never-seen word unless no distractor exists at
  *     all (lone word in the accessible library), where QCM cannot be built.
  *
@@ -51,7 +52,12 @@ class ExerciseSelector {
 		$isProductionBox = $box !== null && $box >= 3 && $box <= SrsScheduler::BOX_COUNT;
 
 		if ($isProductionBox && !$isPhrase) {
-			return ['exercise' => self::EXERCISE_TYPING, 'optionIds' => []];
+			$useDictation = self::isDictationEligible($source)
+				&& (((int)$word->getId() + (int)$box) % 2) === 0;
+			return [
+				'exercise' => $useDictation ? self::EXERCISE_DICTATION : self::EXERCISE_TYPING,
+				'optionIds' => [],
+			];
 		}
 
 		$optionIds = $this->buildQcmOptions($word, $pool);
@@ -59,6 +65,26 @@ class ExerciseSelector {
 			return ['exercise' => self::EXERCISE_QCM, 'optionIds' => $optionIds];
 		}
 		return ['exercise' => self::EXERCISE_TYPING, 'optionIds' => []];
+	}
+
+	/**
+	 * A word is dictation-eligible when it is a single token, has no
+	 * alternative markers or optional parentheses, contains at least one
+	 * letter and is at least 2 characters long. Single definition shared by
+	 * daily sessions and exams.
+	 */
+	public static function isDictationEligible(string $sourceText): bool {
+		$value = trim($sourceText);
+		if (mb_strlen($value, 'UTF-8') < 2) {
+			return false;
+		}
+		if (preg_match('/\s/u', $value) === 1) {
+			return false;
+		}
+		if (preg_match('/[\/;(),]/u', $value) === 1) {
+			return false;
+		}
+		return preg_match('/\p{L}/u', $value) === 1;
 	}
 
 	/**
