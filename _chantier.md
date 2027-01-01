@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Relire l'étape 2 (contenu et partage, back) livrée par le sous-agent, commiter, puis enchaîner l'étape 3 (moteur SRS)"
+prochaine_action: "Relire l'étape 2b (front père) et l'étape 3 (moteur SRS) livrées en parallèle, commiter, puis lancer l'étape 4 (UI enfant)"
 maj: 2027-01-01
 session:
 ---
@@ -51,8 +51,9 @@ id app Nextcloud `glossarium`.
   5 étapes.
 - Avancement : **étape 1 (socle installable) livrée** le 2027-01-01 (commit
   `34a27f2`) — app Nextcloud `glossarium` 0.1.0, migration 6 tables, build
-  Vite, PHPUnit 6 tests / Vitest 1 test verts. Étape 2 (contenu et partage)
-  en cours.
+  Vite, PHPUnit 6 tests / Vitest 1 test verts. **Étape 2a (API contenu et
+  partage) livrée** (`1736c90`, 111 tests PHPUnit). Étape 2b (front père) et
+  étape 3 (moteur SRS) en cours en parallèle.
 
 ## Références
 
