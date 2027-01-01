@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Relire l'étape 5a (paquet, playbook, script d'import), commiter, déployer sur nextcloud_home et injecter le programme"
+prochaine_action: "Faire tester glossarium 0.1.0 à Lucas/toni sur nextcloud_home ; ajouter les unités suivantes du manuel (photos)"
 maj: 2027-01-01
 session:
 ---
@@ -36,10 +36,10 @@ id app Nextcloud `glossarium`.
 - Décision 2027-01-01 : développement propre d'une app Nextcloud (le fork de
   Recall est écarté : UI sans français, pas de notion de leçon séquencée,
   code d'un mois, bus factor 1).
-- Dépôt GitHub `cluf29/glossarium` créé le 2027-01-01 (public, AGPL-3.0,
-  branche `main` = LICENSE) ; remote local `github` + helper credential
-  configurés ; le code sera poussé sur une branche `public` (sans docs
-  internes).
+- Dépôt GitHub `cluf29/glossarium` (public, AGPL-3.0) : branche par défaut
+  `public` (code + docs publiques, sans docs internes), tag `v0.1.0` et
+  release `v0.1.0` avec l'asset `glossarium-0.1.0.tar.gz` ; remote local
+  `github` + helper credential.
 - Modèle d'app Nextcloud : `~/projets/cave-a-vin/vinarium/` (PHP 8.2+ /
   Vue 3, API REST `/api/v1/`, PHPUnit + Vitest).
 - Instance d'essai : `nextcloud_home` (`nextcloud.my-vth.ch`, NC 34.x).
@@ -61,10 +61,12 @@ id app Nextcloud `glossarium`.
   **Étape 3 (moteur SRS) livrée** (`a8cf0c7`, 233 tests PHPUnit : Leitner 5
   boîtes 1/3/7/16/35 j, sessions, /home, /progress). **Étape 4 (UI enfant)
   livrée** (`27d6aaf`, Vitest 55 tests : accueil, quiz, fin de session, mes
-  leçons, mes mots, bouton Écouter). **Étape 5 en cours** : tag `v0.1.0` posé,
-  app déployée sur `nextcloud_home` (`occ app:list` → glossarium 0.1.0),
+  leçons, mes mots, bouton Écouter). **Étape 5 (recette + livraison)
+  terminée** : recette E2E 44/44 après correction du bug `box_before`
+  (`caae2f2`, 242 tests PHPUnit) ; app 0.1.0 déployée sur `nextcloud_home` ;
   programme injecté dans `lucas.salamin` (14 leçons, 143 mots) et partagé à
-  `toni.salamin` ; recette E2E en cours.
+  `toni.salamin` ; **v0.1.0 publiée** (branche `public`, tag, release GitHub
+  avec tarball).
 
 ## Références
 
