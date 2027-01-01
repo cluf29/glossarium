@@ -575,7 +575,7 @@ describe('QuizView', () => {
 		expect(pushMock).toHaveBeenCalledWith({ name: 'learn' })
 	})
 
-	it('shows the failed exam result with the threshold and retry-tomorrow message', async () => {
+	it('shows the failed exam result with the threshold and the lesson reset message', async () => {
 		const typingExam: ExamStart = {
 			...examStart,
 			question: {
@@ -614,8 +614,12 @@ describe('QuizView', () => {
 		expect(summary.text()).toContain('Examen terminé')
 		expect(wrapper.find('.quiz-view__score').text()).toContain('7 / 10')
 		expect(wrapper.find('.quiz-view__score').text()).toContain('70 %')
-		expect(wrapper.find('.quiz-view__exam-panel--failed').text()).toContain('Il te faut 8/10, tu as 7/10.')
-		expect(wrapper.find('.quiz-view__exam-panel--failed').text()).toContain('Réessaie l’examen demain.')
+		const panel = wrapper.find('.quiz-view__exam-panel--failed')
+		expect(panel.text()).toContain('Il te faut 8/10, tu as 7/10.')
+		expect(panel.find('.quiz-view__exam-retry').text()).toBe(
+			'La leçon est remise à zéro : refais ses mots dans ta session, puis repasse l’examen.',
+		)
+		expect(panel.text()).not.toContain('Réessaie l’examen demain.')
 		expect(summary.text()).not.toContain('Leçon validée')
 		expect(wrapper.find('.quiz-view__confetti').exists()).toBe(false)
 		expect(wrapper.find('.mascot-bubble__text').text()).toBe(mascotMessage('examFailed', 3))

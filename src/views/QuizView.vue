@@ -187,7 +187,7 @@
 					{{ t('glossarium', 'Encore réussi !') }}
 				</p>
 				<p v-if="!summaryExam.passed" class="quiz-view__exam-retry">
-					{{ t('glossarium', 'Ces mots reviennent demain dans ta session. Réessaie l’examen demain.') }}
+					{{ t('glossarium', 'La leçon est remise à zéro : refais ses mots dans ta session, puis repasse l’examen.') }}
 				</p>
 			</div>
 

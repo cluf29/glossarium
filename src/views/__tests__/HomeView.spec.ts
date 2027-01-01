@@ -184,6 +184,119 @@ describe('HomeView', () => {
 		expect(examLink?.props('to')).toEqual({ name: 'exam', params: { lessonId: 3 } })
 	})
 
+	it('shows the exam gate message and keeps the Examen prêt card as the action when retry is possible', async () => {
+		getHome.mockResolvedValue(makeHome({
+			gamification,
+			dueToday: 0,
+			newAvailable: 0,
+			currentLesson: null,
+			upToDate: true,
+			gate: {
+				lessonId: 1,
+				title: 'Unit 1 — School subjects',
+				open: false,
+				canRetry: true,
+				retryFrom: null,
+			},
+			examReady: { lessonId: 1, title: 'Unit 1 — School subjects', open: false },
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		expect(wrapper.find('.home-view__up-to-date').exists()).toBe(false)
+		expect(wrapper.find('.home-view__gate-message').text()).toBe(
+			'Réussis l’examen de “Unit 1 — School subjects” pour débloquer la leçon suivante',
+		)
+		expect(wrapper.find('.home-view__gate-hint').exists()).toBe(false)
+		const linkTexts = wrapper.findAllComponents(RouterLinkStub).map(link => link.text())
+		expect(linkTexts).not.toContain('Commencer')
+
+		const card = wrapper.find('.home-view__exam-card')
+		expect(card.exists()).toBe(true)
+		expect(card.find('.home-view__exam-action').text()).toBe('Passer l’examen')
+	})
+
+	it('shows Examen à retenter demain with its date and no action when the gate cannot be retried today', async () => {
+		getHome.mockResolvedValue(makeHome({
+			gamification,
+			dueToday: 0,
+			newAvailable: 0,
+			currentLesson: null,
+			upToDate: true,
+			gate: {
+				lessonId: 1,
+				title: 'Unit 1 — School subjects',
+				open: false,
+				canRetry: false,
+				retryFrom: '2027-01-16',
+			},
+			examReady: null,
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		expect(wrapper.find('.home-view__up-to-date').exists()).toBe(false)
+		expect(wrapper.find('.home-view__gate').classes()).toContain('home-view__gate--waiting')
+		expect(wrapper.find('.home-view__gate-message').text()).toBe('Examen à retenter demain')
+		expect(wrapper.find('.home-view__gate-hint').text()).toBe('Disponible le 16.01.2027')
+		expect(wrapper.find('.home-view__exam-card').exists()).toBe(false)
+		const linkTexts = wrapper.findAllComponents(RouterLinkStub).map(link => link.text())
+		expect(linkTexts).not.toContain('Commencer')
+	})
+
+	it('keeps the due revision counters visible when the exam gate is closed', async () => {
+		getHome.mockResolvedValue(makeHome({
+			dueToday: 3,
+			newAvailable: 0,
+			currentLesson: null,
+			upToDate: false,
+			gate: {
+				lessonId: 1,
+				title: 'Unit 1 — School subjects',
+				open: false,
+				canRetry: true,
+				retryFrom: null,
+			},
+			examReady: { lessonId: 1, title: 'Unit 1 — School subjects', open: false },
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		expect(wrapper.find('.home-view__count--due').text()).toContain('3')
+		expect(wrapper.find('.home-view__count--due').text()).toContain('mots à réviser')
+		expect(wrapper.find('.home-view__count--new').text()).toContain('0')
+		expect(wrapper.find('.home-view__count--new').text()).toContain('nouveaux mots')
+		expect(wrapper.find('.home-view__gate-message').text()).toContain('Réussis l’examen')
+		expect(wrapper.find('.home-view__up-to-date').exists()).toBe(false)
+		const linkTexts = wrapper.findAllComponents(RouterLinkStub).map(link => link.text())
+		expect(linkTexts).not.toContain('Commencer')
+	})
+
+	it('keeps the Continuer button for an already open session when the exam gate is closed', async () => {
+		getHome.mockResolvedValue(makeHome({
+			openSession,
+			newAvailable: 0,
+			gate: {
+				lessonId: 1,
+				title: 'Unit 1 — School subjects',
+				open: false,
+				canRetry: true,
+				retryFrom: null,
+			},
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		const linkTexts = wrapper.findAllComponents(RouterLinkStub).map(link => link.text())
+		expect(linkTexts).toContain('Continuer')
+		expect(linkTexts).not.toContain('Commencer')
+		expect(wrapper.find('.home-view__gate-message').text()).toContain('Réussis l’examen')
+	})
+
 	it('shows Continuer l’examen when the ready exam is already open and hides the card otherwise', async () => {
 		getHome.mockResolvedValue(makeHome({
 			gamification,
