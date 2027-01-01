@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Valider le cadrage v1 avec Lucas (périmètre, niveau du fils, import des Unit 1-3) puis lancer le développement"
+prochaine_action: "Décider avec Lucas : fork de Recall (AGPL-3.0, vérifié compatible NC 34) ou développement propre"
 maj: 2027-01-01
 session:
 ---
@@ -23,10 +23,11 @@ id app Nextcloud `glossarium`.
   Vue 3, API REST `/api/v1/`, PHPUnit + Vitest).
 - Instance d'essai : `nextcloud_home` (`nextcloud.my-vth.ch`, NC 34.x).
 - État de l'art (app Nextcloud de vocabulaire / SRS) :
-  `notes/2027-01-01-etat-art-apps-nextcloud.md` — 2 candidats nets :
-  **Recall** (AGPL-3.0, FSRS-6, partage parent→enfant, pas sur l'App Store) et
-  **Vocabulary Trainer** (GPL-3.0, publiée App Store, pas de partage).
-  Compatibilité NC 34 en cours de vérification.
+  `notes/2027-01-01-etat-art-apps-nextcloud.md` et
+  `notes/2027-01-01-verification-candidats.md` — **Recall** (AGPL-3.0, FSRS-6,
+  partage parent→enfant, import CSV/Anki, NC 31–35, publié) est la base la plus
+  saine pour un fork ; manque l'i18n FR et une bibliothèque EN→FR.
+  Vocabulary Trainer : licence GPL/AGPL contradictoire, pas de partage.
 
 ## Références
 
