@@ -85,6 +85,10 @@ id app Nextcloud `glossarium`.
   à `99-sensitive/programme-more-8e.json` et importées — 24 leçons, 251 mots
   dans le carnet `lucas.salamin`, partagé à `toni.salamin`. Lexique :
   `99-sensitive/lexique-more-8e-unit4-5.md`.
+- **Routine quotidienne** 7 j/7 08:00 Europe/Zurich
+  (`aut_2d2df947a001slIEeHRKnJNPJR`, sous-agent, modèle boil-my-egg /
+  armarium) : point sur l'état + issues/PR/CI, 1-3 quick wins, release
+  complète si modification livrée.
 - **Automation hebdo** : revue d'idées dimanche 18:00 Europe/Zurich
   (`aut_2d261455d0012sVocGIV2cMVEm`, sous-agent) → `notes/revue-hebdo.md`.
 - **Automation mensuelle** : audit sécurité le 1er du mois 09:00
