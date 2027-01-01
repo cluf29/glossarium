@@ -28,6 +28,7 @@ vi.mock('@nextcloud/router', () => ({
 import {
 	addShare,
 	addWord,
+	createExam,
 	createLesson,
 	createSession,
 	deleteLesson,
@@ -44,6 +45,7 @@ import {
 	updateLesson,
 	updateWord,
 } from '@/api/client'
+import type { QuizQuestion } from '@/types/api'
 
 const BASE = '/index.php/apps/glossarium/api/v1'
 
@@ -213,5 +215,36 @@ describe('api client', () => {
 
 		await expect(getProgress()).resolves.toEqual(progress)
 		expect(mocks.get).toHaveBeenCalledWith(`${BASE}/progress`)
+	})
+
+	it('creates or resumes a lesson exam through POST /lessons/{id}/exam', async () => {
+		const dictation: QuizQuestion = {
+			wordId: 30,
+			exercise: 'dictation',
+			direction: 'fr_en',
+			prompt: 'la chaise',
+			spokenText: 'chair',
+			index: 1,
+			total: 10,
+		}
+		const started = {
+			sessionId: 42,
+			lessonId: 3,
+			lessonTitle: 'Unit 2 — Food',
+			question: dictation,
+			exam: { passPercent: 80, required: 8, total: 10 },
+		}
+		mocks.post.mockResolvedValue({ data: started })
+
+		await expect(createExam(3)).resolves.toEqual(started)
+		expect(mocks.post).toHaveBeenCalledWith(`${BASE}/lessons/3/exam`, {})
+	})
+
+	it('encodes the lesson id in the exam URL', async () => {
+		mocks.post.mockResolvedValue({ data: { sessionId: 1, exam: {} } })
+
+		await createExam(12)
+
+		expect(mocks.post).toHaveBeenCalledWith(`${BASE}/lessons/12/exam`, {})
 	})
 })

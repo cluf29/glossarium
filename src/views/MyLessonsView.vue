@@ -16,6 +16,13 @@
 		<p v-else-if="errorMsg" class="my-lessons__error">{{ errorMsg }}</p>
 
 		<template v-else-if="progress">
+			<p v-if="progress.lessons.length > 0" class="my-lessons__validated-count">
+				{{ t('glossarium', '{validated} / {total} leçons validées', {
+					validated: validatedCount,
+					total: progress.lessons.length,
+				}) }}
+			</p>
+
 			<p v-if="progress.lessons.length === 0" class="my-lessons__empty">
 				{{ t('glossarium', 'Aucune leçon pour l’instant.') }}
 			</p>
@@ -59,6 +66,47 @@
 							{{ dueText(lesson.dueToday) }}
 						</span>
 					</div>
+
+					<div v-if="lesson.exam" class="my-lessons__exam" :class="`my-lessons__exam--${examState(lesson)}`">
+						<template v-if="lesson.exam.validated">
+							<span class="my-lessons__exam-validated">
+								{{ t('glossarium', 'Validée 🏅') }}
+							</span>
+							<span v-if="lesson.exam.validatedAt" class="my-lessons__exam-date">
+								{{ formatDate(lesson.exam.validatedAt) }}
+							</span>
+						</template>
+						<span
+							v-if="lesson.exam.attempts > 0 && lesson.exam.bestPercent !== null"
+							class="my-lessons__exam-best"
+						>
+							{{ t('glossarium', 'Meilleur score : {percent} %', { percent: lesson.exam.bestPercent }) }}
+						</span>
+
+						<router-link
+							v-if="examState(lesson) === 'open' || examState(lesson) === 'validated' || examState(lesson) === 'ready'"
+							:to="{ name: 'exam', params: { lessonId: lesson.lessonId } }"
+							class="my-lessons__exam-button"
+							:class="{ 'my-lessons__exam-button--retake': examState(lesson) === 'validated' }"
+						>
+							{{ examActionLabel(examState(lesson)) }}
+						</router-link>
+						<button
+							v-else-if="examState(lesson) === 'blocked'"
+							type="button"
+							class="my-lessons__exam-button my-lessons__exam-button--blocked"
+							disabled
+						>
+							{{ t('glossarium', 'Réessayer demain') }}
+						</button>
+						<span v-else-if="examState(lesson) === 'locked'" class="my-lessons__exam-locked">
+							{{ t('glossarium', 'Découvre tous les mots d’abord') }}
+						</span>
+
+						<span v-if="examState(lesson) === 'blocked' && lesson.exam.retryFrom" class="my-lessons__exam-hint">
+							{{ t('glossarium', 'Disponible le {date}', { date: formatDate(lesson.exam.retryFrom) }) }}
+						</span>
+					</div>
 				</li>
 			</ul>
 		</template>
@@ -77,9 +125,16 @@ const progress = ref<ProgressSummary | null>(null)
 const loading = ref(true)
 const errorMsg = ref('')
 
+type ExamState = 'locked' | 'open' | 'blocked' | 'validated' | 'ready'
+
 const currentLessonId = computed<number | null>(() => {
 	const current = progress.value?.lessons.find(lesson => lesson.seen < lesson.total)
 	return current?.lessonId ?? null
+})
+
+const validatedCount = computed<number>(() => {
+	const lessons = progress.value?.lessons ?? []
+	return lessons.filter(lesson => lesson.exam?.validated === true).length
 })
 
 onMounted(() => {
@@ -113,6 +168,53 @@ function dueText(dueToday: number): string {
 		return t('glossarium', '1 mot à revoir aujourd’hui')
 	}
 	return t('glossarium', '{count} mots à revoir aujourd’hui', { count: dueToday })
+}
+
+function examState(lesson: LessonProgress): ExamState | null {
+	const exam = lesson.exam
+	if (!exam) {
+		return null
+	}
+	if (!exam.unlocked) {
+		return 'locked'
+	}
+	if (exam.open) {
+		return 'open'
+	}
+	if (!exam.canRetry) {
+		return 'blocked'
+	}
+	if (exam.validated) {
+		return 'validated'
+	}
+	return 'ready'
+}
+
+function examActionLabel(state: ExamState | null): string {
+	if (state === 'open') {
+		return t('glossarium', 'Continuer l’examen')
+	}
+	if (state === 'validated') {
+		return t('glossarium', 'Refaire l’examen')
+	}
+	return t('glossarium', 'Examen')
+}
+
+function formatDate(value: string | null): string {
+	if (value === null || value === '') {
+		return ''
+	}
+	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+	if (dateOnly) {
+		return `${dateOnly[3]}.${dateOnly[2]}.${dateOnly[1]}`
+	}
+	const parsed = new Date(value)
+	if (Number.isNaN(parsed.getTime())) {
+		return value
+	}
+	const day = String(parsed.getDate()).padStart(2, '0')
+	const month = String(parsed.getMonth() + 1).padStart(2, '0')
+	return `${day}.${month}.${parsed.getFullYear()}`
 }
 </script>
 
@@ -231,5 +333,84 @@ function dueText(dueToday: number): string {
 .my-lessons__due--active {
 	color: var(--color-primary-element, #0082c9);
 	font-weight: 700;
+}
+
+.my-lessons__validated-count {
+	margin: 0 0 1rem;
+	font-size: 1rem;
+	font-weight: 600;
+	color: var(--color-text-maxcontrast);
+}
+
+.my-lessons__exam {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.45rem 0.75rem;
+	padding-top: 0.6rem;
+	border-top: 1px solid var(--color-border);
+	font-size: 0.95rem;
+}
+
+.my-lessons__exam-validated {
+	padding: 0.2rem 0.7rem;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--color-success, #2e7d32) 18%, var(--color-main-background));
+	color: var(--color-main-text);
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.my-lessons__exam-date,
+.my-lessons__exam-best,
+.my-lessons__exam-hint {
+	color: var(--color-text-maxcontrast);
+	font-size: 0.9rem;
+}
+
+.my-lessons__exam-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 40px;
+	padding: 0.4rem 1rem;
+	border-radius: var(--border-radius-large, 10px);
+	background: var(--color-primary-element, #0082c9);
+	color: var(--color-primary-text, #ffffff);
+	font-size: 0.95rem;
+	font-weight: 700;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.my-lessons__exam-button:hover,
+.my-lessons__exam-button:focus-visible {
+	background: var(--color-primary-element-hover, #006fa8);
+	color: var(--color-primary-text, #ffffff);
+}
+
+.my-lessons__exam-button--retake {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-primary-element, #0082c9);
+	color: var(--color-primary-element, #0082c9);
+}
+
+.my-lessons__exam-button--retake:hover,
+.my-lessons__exam-button--retake:focus-visible {
+	background: var(--color-background-hover);
+	color: var(--color-primary-element, #0082c9);
+}
+
+.my-lessons__exam-button--blocked,
+.my-lessons__exam-button--blocked:hover {
+	background: var(--color-background-hover);
+	border: 1px solid var(--color-border);
+	color: var(--color-text-maxcontrast);
+	cursor: not-allowed;
+}
+
+.my-lessons__exam-locked {
+	color: var(--color-text-maxcontrast);
+	font-style: italic;
 }
 </style>

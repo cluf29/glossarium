@@ -5,7 +5,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import type { ProgressSummary } from '@/types/api'
+import type { LessonExamStatus, LessonProgress, ProgressSummary } from '@/types/api'
 
 const getProgress = vi.fn<() => Promise<ProgressSummary>>()
 
@@ -25,6 +25,56 @@ function mountView() {
 	return mount(MyLessonsView, {
 		global: { stubs: { RouterLink: RouterLinkStub } },
 	})
+}
+
+function examStatus(overrides: Partial<LessonExamStatus> = {}): LessonExamStatus {
+	return {
+		unlocked: false,
+		open: false,
+		validated: false,
+		validatedAt: null,
+		attempts: 0,
+		lastPercent: null,
+		lastAttemptAt: null,
+		bestPercent: null,
+		canRetry: false,
+		retryFrom: null,
+		required: 0,
+		passPercent: 80,
+		...overrides,
+	}
+}
+
+function makeLesson(
+	lessonId: number,
+	title: string,
+	seen: number,
+	exam: LessonExamStatus,
+): LessonProgress {
+	return {
+		lessonId,
+		title,
+		role: 'shared',
+		total: 10,
+		seen,
+		dueToday: 0,
+		mastered: 0,
+		byBox: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+		exam,
+	}
+}
+
+function makeProgress(lessons: LessonProgress[]): ProgressSummary {
+	return {
+		lessons,
+		totals: {
+			total: lessons.reduce((sum, lesson) => sum + lesson.total, 0),
+			seen: lessons.reduce((sum, lesson) => sum + lesson.seen, 0),
+			dueToday: 0,
+			mastered: 0,
+			byBox: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+		},
+	}
 }
 
 describe('MyLessonsView', () => {
@@ -89,6 +139,88 @@ describe('MyLessonsView', () => {
 		expect(items[1].classes()).not.toContain('my-lessons__item--current')
 		expect(items[1].text()).toContain('Rien à revoir aujourd’hui')
 		expect(items[1].find('.my-lessons__current').exists()).toBe(false)
+		expect(items[0].find('.my-lessons__exam').exists()).toBe(false)
+		expect(wrapper.find('.my-lessons__validated-count').text()).toBe('0 / 3 leçons validées')
+	})
+
+	it('shows the exam state per lesson and counts validated lessons', async () => {
+		getProgress.mockResolvedValue(makeProgress([
+			makeLesson(1, 'Unit 1 — Ready', 10, examStatus({
+				unlocked: true,
+				canRetry: true,
+				required: 8,
+			})),
+			makeLesson(2, 'Unit 2 — Locked', 4, examStatus({ unlocked: false, required: 8 })),
+			makeLesson(3, 'Unit 3 — Validated', 10, examStatus({
+				unlocked: true,
+				validated: true,
+				validatedAt: '2027-01-08T12:00:00+00:00',
+				canRetry: true,
+				attempts: 2,
+				bestPercent: 100,
+				lastPercent: 90,
+				required: 8,
+			})),
+			makeLesson(4, 'Unit 4 — Failed today', 10, examStatus({
+				unlocked: true,
+				canRetry: false,
+				retryFrom: '2027-01-02',
+				attempts: 1,
+				bestPercent: 60,
+				lastPercent: 60,
+				required: 8,
+			})),
+			makeLesson(5, 'Unit 5 — Open exam', 10, examStatus({
+				unlocked: true,
+				open: true,
+				canRetry: true,
+				required: 8,
+			})),
+		]))
+
+		const wrapper = mountView()
+		await flushPromises()
+
+		expect(wrapper.find('.my-lessons__validated-count').text()).toBe('1 / 5 leçons validées')
+		const items = wrapper.findAll('.my-lessons__item')
+
+		// 1: unlocked and available -> Examen link
+		expect(items[0].find('.my-lessons__exam').text()).toContain('Examen')
+		const readyLinks = wrapper.findAllComponents(RouterLinkStub)
+			.filter(link => link.text() === 'Examen')
+		expect(readyLinks).toHaveLength(1)
+		expect(readyLinks[0].props('to')).toEqual({ name: 'exam', params: { lessonId: 1 } })
+
+		// 2: locked -> hint only, no action
+		expect(items[1].find('.my-lessons__exam').text()).toContain('Découvre tous les mots d’abord')
+		expect(items[1].find('.my-lessons__exam-button').exists()).toBe(false)
+
+		// 3: validated -> badge, date, best score and retake link
+		const validated = items[2].find('.my-lessons__exam')
+		expect(validated.find('.my-lessons__exam-validated').text()).toBe('Validée 🏅')
+		expect(validated.text()).toContain('08.01.2027')
+		expect(validated.text()).toContain('Meilleur score : 100 %')
+		expect(validated.text()).toContain('Refaire l’examen')
+		const retakeLinks = wrapper.findAllComponents(RouterLinkStub)
+			.filter(link => link.text() === 'Refaire l’examen')
+		expect(retakeLinks).toHaveLength(1)
+		expect(retakeLinks[0].props('to')).toEqual({ name: 'exam', params: { lessonId: 3 } })
+
+		// 4: failed today -> disabled button and retry date
+		const blocked = items[3].find('.my-lessons__exam')
+		const retryButton = blocked.find('.my-lessons__exam-button--blocked')
+		expect(retryButton.text()).toBe('Réessayer demain')
+		expect(retryButton.attributes('disabled')).toBeDefined()
+		expect(blocked.text()).toContain('Disponible le 02.01.2027')
+		expect(blocked.find('a').exists()).toBe(false)
+
+		// 5: open exam -> continue link
+		const open = items[4].find('.my-lessons__exam')
+		expect(open.text()).toContain('Continuer l’examen')
+		const openLinks = wrapper.findAllComponents(RouterLinkStub)
+			.filter(link => link.text() === 'Continuer l’examen')
+		expect(openLinks).toHaveLength(1)
+		expect(openLinks[0].props('to')).toEqual({ name: 'exam', params: { lessonId: 5 } })
 	})
 
 	it('shows the server error when progress cannot be loaded', async () => {

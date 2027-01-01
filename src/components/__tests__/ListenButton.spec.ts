@@ -82,4 +82,21 @@ describe('ListenButton', () => {
 		expect(wrapper.find('.listen-button').exists()).toBe(false)
 		expect(speakMock).not.toHaveBeenCalled()
 	})
+
+	it('keeps the spoken word out of the DOM when concealed (dictation)', async () => {
+		const wrapper = mount(ListenButton, { props: { text: 'chair', conceal: true } })
+
+		const button = wrapper.find('.listen-button')
+		expect(button.exists()).toBe(true)
+		expect(button.attributes('aria-label')).toBe('Écouter le mot')
+		expect(button.attributes('title')).toBe('Écouter le mot')
+		expect(wrapper.html()).not.toContain('chair')
+
+		await button.trigger('click')
+
+		expect(speakMock).toHaveBeenCalledTimes(1)
+		const utterance = speakMock.mock.calls[0][0] as { text: string; lang: string }
+		expect(utterance.text).toBe('chair')
+		expect(utterance.lang).toBe('en-GB')
+	})
 })

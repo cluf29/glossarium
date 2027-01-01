@@ -25,13 +25,19 @@ import { isSpeechSupported, speak } from '@/utils/speech'
 const props = withDefaults(defineProps<{
 	text: string
 	label?: string
+	// Dictation: the spoken word must never leak into the DOM (aria-label,
+	// title), so the accessible name stays generic.
+	conceal?: boolean
 }>(), {
 	label: undefined,
+	conceal: false,
 })
 
 const supported = isSpeechSupported()
 const label = computed(() => props.label ?? t('glossarium', 'Écouter'))
-const ariaLabel = computed(() => t('glossarium', 'Écouter « {word} »', { word: props.text }))
+const ariaLabel = computed(() => props.conceal
+	? t('glossarium', 'Écouter le mot')
+	: t('glossarium', 'Écouter « {word} »', { word: props.text }))
 
 function listen(): void {
 	speak(props.text)
