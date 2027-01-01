@@ -80,16 +80,19 @@ Aucun.
 - `10d65b5`, `89ce9ba` — `glossarium-mobile` : note keystore sortie du dépôt
   public, identifiants réels retirés des docs.
 
-## Résiduel / à trancher
+## Résiduel / suites
 
-1. **Historique de `cluf29/glossarium-android`** : `notes/release-keystore.md`
-   et les identifiants réels restent lisibles dans les commits antérieurs
-   (publiés depuis v0.1.0). Aucune valeur secrète n'y figure (chemins,
-   empreintes de certificat déjà publiques dans l'APK, noms de comptes). Les
-   retirer de l'historique exige une réécriture + force-push (destructif) —
-   **décision Lucas**.
-2. **CI / Dependabot sur l'app Nextcloud** (F14) — à créer.
+1. **Historique de `cluf29/glossarium-android`** — **réécrit le 2027-01-01**
+   (`git filter-branch`, décision Lucas) : `notes/release-keystore.md` supprimé
+   de tous les commits, identifiants réels remplacés partout
+   (`proprietaire`, `eleve`, `nextcloud.example.test`, `instance-nextcloud`,
+   `~`), tags `v0.1.0`, `v0.1.1`, `v1.0.0` réécrits et force-poussés, releases
+   intactes. Les anciens commits restent accessibles par SHA direct jusqu'au
+   ramassage (GC) côté GitHub — sans référence de branche ni de tag.
+2. **CI / Dependabot sur l'app Nextcloud** (F14) — tâche `current/0002`.
 3. F2, F3, F5-F8, F10, F12-F13 — constats faibles notés sans correction.
+4. `.github/workflows/ci.yml` + `dependabot.yml` en cours (tâche
+   `current/0002`).
 
 ## Conclusion (3 lignes)
 

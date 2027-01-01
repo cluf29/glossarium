@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Faire tester la v1.0.1 à Lucas (examen, dictée, ludique) ; recette E2E examen sur nextcloud_home ; CI/Dependabot sur l'app"
+prochaine_action: "v1.1 : verrou d'examen (tâche current/0001) + CI/Dependabot (current/0002) en cours"
 maj: 2027-01-01
 session:
 ---
@@ -95,8 +95,12 @@ id app Nextcloud `glossarium`.
   corrigés (`AnswerGrader` 2^N + borne réponse `d1a85cc`, note keystore et
   identifiants réels sortis du dépôt Android public `10d65b5`) ; 15 faibles
   notés (dont 2 corrigés : `@nextcloud/l10n` dédupliqué, `.gitignore`
-  durci) ; **v1.0.1** publiée. Reste : historique du dépôt Android (décision
-  Lucas), CI/Dependabot sur l'app Nextcloud.
+  durci) ; **v1.0.1** publiée. Historique du dépôt Android **réécrit** le
+  2027-01-01 (note keystore et identifiants réels retirés, force-push, tags
+  réécrits, releases intactes) ; CI/Dependabot → tâche `current/0002`.
+- **v1.1 (en cours)** : verrou d'examen — réussir l'examen d'une leçon pour
+  débloquer la suivante ; échec = leçon remise à zéro à refaire (tâche
+  `current/0001`, décisions Lucas du 2027-01-01).
 
 ## Références
 
