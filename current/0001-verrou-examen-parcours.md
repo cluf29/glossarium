@@ -34,8 +34,8 @@ de relaisser faire les unités ratées ».
 
 ## Découpage
 
-- [ ] Serveur : `QuizComposer`, `SessionService`, `ExamService`,
-      `ProgressService` + tests PHPUnit.
+- [x] Serveur : `ExamGate`, `QuizComposer`, `SessionService`, `ExamService`,
+      `ProgressService` + tests PHPUnit (`fd4917f`, 403 tests).
 - [ ] Web : Accueil (carte verrou / `gate`, « Réessaie demain »),
       MyLessonsView (leçon verrouillée), écran de résultat d'examen (échec =
       refaire la leçon) + Vitest.
