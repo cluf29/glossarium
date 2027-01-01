@@ -17,12 +17,12 @@ F13) sans modifier `package.json` ni `package-lock.json`.
   Dependabot propose la PR #3 (`@nextcloud/vue` 9.15.0).
 - **Raison du cap : inconnue.** Aucun message de commit, aucune note et aucun
   commentaire du dépôt ne l'expliquent. Ne pas supposer une raison.
-- **À faire** : investiguer (changelog et notes de version de
-  `@nextcloud/vue` entre 9.11 et 9.15, composants utilisés par l'app :
-  `NcDialog`, `NcButton`, etc.), puis tester la montée avec
-  `npm test`, `npm run typecheck`, `npm run lint` et `npm run build`. Si tout
-  est vert, lever le cap et fermer/remplacer la PR Dependabot. Sinon,
-  documenter ici la raison exacte du blocage.
+- **Levé le 2027-01-01** : montée testée à `@nextcloud/vue` 9.15.0 (PR
+  Dependabot #3) — `npm test` (97), `npm run typecheck`, `npm run lint`,
+  `npm run build` verts, `npm audit` 0 vulnérabilité. La contrainte devient
+  `">=9.6.0 <9.16.0"` ; composants utilisés par l'app : `NcContent`,
+  `NcAppNavigation`, `NcAppNavigationItem`, `NcButton`, `NcDialog`. Si un
+  problème visuel apparaît en recette, revoir cette ligne.
 
 ## 2. `overrides` npm
 
