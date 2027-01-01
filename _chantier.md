@@ -29,6 +29,10 @@ id app Nextcloud `glossarium`.
   `99-sensitive/lexique-more-8e-unit1-3.md` (Unit 1-3, à relire) — **hors
   dépôt** (contenu éditorial Cambridge, jamais publié ; entrée via l'écran
   Import de l'app).
+- **Programme construit par l'agent** (décision Lucas) :
+  `99-sensitive/programme-more-8e.json` — 14 leçons, ~150 mots (Unit 1-3 +
+  Word tip transport), à injecter via l'API au déploiement. Lucas n'a rien à
+  saisir.
 - Décision 2027-01-01 : développement propre d'une app Nextcloud (le fork de
   Recall est écarté : UI sans français, pas de notion de leçon séquencée,
   code d'un mois, bus factor 1).
