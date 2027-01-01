@@ -87,6 +87,9 @@ id app Nextcloud `glossarium`.
   `99-sensitive/lexique-more-8e-unit4-5.md`.
 - **Automation hebdo** : revue d'idées dimanche 18:00 Europe/Zurich
   (`aut_2d261455d0012sVocGIV2cMVEm`, sous-agent) → `notes/revue-hebdo.md`.
+- **Automation mensuelle** : audit sécurité le 1er du mois 09:00
+  (`aut_2d2767e7a001syscnyPm7xGL9t`, sous-agent, même cadre que Vinarium) →
+  `notes/audit-securite-<AAAA-MM>.md`.
 
 ## Références
 
