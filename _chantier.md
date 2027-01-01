@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "v1.0 étape 1 (serveur examen + dictée) en cours par sous-agent ; unités suivantes du manuel quand photos"
+prochaine_action: "v1.0 étape 2 (serveur ludique dérivé) en cours par sous-agent ; puis étape 3 (web)"
 maj: 2027-01-01
 session:
 ---
@@ -73,6 +73,8 @@ id app Nextcloud `glossarium`.
   blanche ; 5 étapes : serveur examen+dictée → serveur ludique → web →
   Android 1.0.0 → recette + releases). La 0.1.x livrée (Nextcloud 0.1.0 /
   Android 0.1.1) est le prototype ; la v1.0 est la cible « top ».
+- **v1.0 avancement** : étape 1 (serveur examen + dictée) livrée (`ad54ddb`,
+  325 tests PHPUnit) ; étape 2 (serveur ludique dérivé) en cours.
 - **Automation hebdo** : revue d'idées dimanche 18:00 Europe/Zurich
   (`aut_2d261455d0012sVocGIV2cMVEm`, sous-agent) → `notes/revue-hebdo.md`.
 
