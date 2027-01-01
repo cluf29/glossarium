@@ -130,4 +130,14 @@ class SessionMapperTest extends TestCase {
 		$this->assertSame(['exam'], $this->eqValues('kind'));
 		$this->assertContains('finished_at', $this->isNotNullCalls);
 	}
+
+	public function testFindFinishedByUserFiltersUserAndFinishedNotNullWithoutKind(): void {
+		$mapper = $this->mapper();
+
+		$this->assertSame([], $mapper->findFinishedByUser('fils'));
+
+		$this->assertContains('fils', array_values($this->namedParams));
+		$this->assertSame([], $this->eqValues('kind'));
+		$this->assertContains('finished_at', $this->isNotNullCalls);
+	}
 }

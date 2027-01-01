@@ -47,6 +47,7 @@ class SessionService {
 		private readonly AnswerGrader $answerGrader,
 		private readonly SrsScheduler $srsScheduler,
 		private readonly IDBConnection $db,
+		private readonly GamificationService $gamificationService,
 	) {
 	}
 
@@ -65,7 +66,7 @@ class SessionService {
 		if ($open !== null) {
 			$this->sanitizeQueue($open, $wordsById);
 			if ($open->getFinishedAt() === null) {
-				$state = $this->buildState($open, $wordsById, $lessonsById);
+				$state = $this->buildState($open, $wordsById, $lessonsById, $today);
 				return [
 					'sessionId' => (int)$open->getId(),
 					'question' => $state['question'],
@@ -105,6 +106,7 @@ class SessionService {
 	 * @throws NotFoundException when the session does not exist or belongs to another user
 	 */
 	public function getSession(string $userId, int $sessionId, ?string $today = null): array {
+		$today ??= $this->srsScheduler->today();
 		$session = $this->findOwnedSession($userId, $sessionId);
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
@@ -112,7 +114,7 @@ class SessionService {
 		if ($session->getFinishedAt() === null) {
 			$this->sanitizeQueue($session, $wordsById);
 		}
-		return $this->buildState($session, $wordsById, $lessonsById);
+		return $this->buildState($session, $wordsById, $lessonsById, $today);
 	}
 
 	/**
@@ -121,6 +123,7 @@ class SessionService {
 	 * @return ?array<string, mixed>
 	 */
 	public function getOpenSessionState(string $userId): ?array {
+		$today = $this->srsScheduler->today();
 		$open = $this->sessionMapper->findOpenByUser($userId);
 		if ($open === null) {
 			return null;
@@ -132,7 +135,7 @@ class SessionService {
 		if ($open->getFinishedAt() !== null) {
 			return null;
 		}
-		return $this->buildState($open, $wordsById, $lessonsById);
+		return $this->buildState($open, $wordsById, $lessonsById, $today);
 	}
 
 	/**
@@ -245,7 +248,7 @@ class SessionService {
 			'next' => $next,
 		];
 		if ($finished) {
-			$result['summary'] = $this->buildSummary($session, $wordsById, $lessonsById);
+			$result['summary'] = $this->buildSummary($session, $wordsById, $lessonsById, $today);
 		}
 		return $result;
 	}
@@ -320,7 +323,7 @@ class SessionService {
 	 * @param array<int, Lesson> $lessonsById
 	 * @return array<string, mixed>
 	 */
-	private function buildState(Session $session, array $wordsById, array $lessonsById = []): array {
+	private function buildState(Session $session, array $wordsById, array $lessonsById, string $today): array {
 		$sessionId = (int)$session->getId();
 		$queue = $session->getQueue() ?? [];
 		$finished = $session->getFinishedAt() !== null;
@@ -346,7 +349,7 @@ class SessionService {
 			$state['lessonTitle'] = $this->lessonTitle($lessonsById, $lessonId);
 		}
 		if ($finished) {
-			$state['summary'] = $this->buildSummary($session, $wordsById, $lessonsById);
+			$state['summary'] = $this->buildSummary($session, $wordsById, $lessonsById, $today);
 		}
 		return $state;
 	}
@@ -528,9 +531,9 @@ class SessionService {
 	/**
 	 * @param array<int, Word> $wordsById
 	 * @param array<int, Lesson> $lessonsById
-	 * @return array{total: int, firstTryCorrect: int, wrongWords: list<array{wordId: int, sourceText: string, targetText: string}>, exam?: array<string, mixed>}
+	 * @return array{total: int, firstTryCorrect: int, wrongWords: list<array{wordId: int, sourceText: string, targetText: string}>, xpGained: int, gamification: array<string, mixed>, exam?: array<string, mixed>}
 	 */
-	private function buildSummary(Session $session, array $wordsById, array $lessonsById = []): array {
+	private function buildSummary(Session $session, array $wordsById, array $lessonsById, string $today): array {
 		$sessionId = (int)$session->getId();
 		$firstByWord = $this->firstReviewsByWord($sessionId);
 
@@ -553,12 +556,26 @@ class SessionService {
 		}
 
 		$total = count($firstByWord);
+		$isExam = $this->isExam($session);
+		$passed = false;
+		$alreadyValidated = false;
+		if ($isExam) {
+			$passed = $this->examComposer->isPassed($firstTryCorrect, $total);
+			$alreadyValidated = $this->isLessonAlreadyValidated($session);
+		}
+
 		$summary = [
 			'total' => $total,
 			'firstTryCorrect' => $firstTryCorrect,
 			'wrongWords' => $wrongWords,
+			'xpGained' => $this->gamificationService->xpGained(
+				$firstTryCorrect,
+				$isExam,
+				$isExam && $passed && !$alreadyValidated,
+			),
+			'gamification' => $this->gamificationService->getSnapshot((string)$session->getUserId(), $today),
 		];
-		if ($this->isExam($session)) {
+		if ($isExam) {
 			$lessonId = $session->getLessonId();
 			$summary['exam'] = [
 				'lessonId' => $lessonId !== null ? (int)$lessonId : null,
@@ -566,8 +583,8 @@ class SessionService {
 				'percent' => $this->examComposer->percent($firstTryCorrect, $total),
 				'required' => $this->examComposer->requiredCorrect($total),
 				'passPercent' => ExamComposer::PASS_PERCENT,
-				'passed' => $this->examComposer->isPassed($firstTryCorrect, $total),
-				'alreadyValidated' => $this->isLessonAlreadyValidated($session),
+				'passed' => $passed,
+				'alreadyValidated' => $alreadyValidated,
 			];
 		}
 		return $summary;

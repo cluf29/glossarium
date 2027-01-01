@@ -103,4 +103,20 @@ class SessionMapper extends QBMapper {
 			->addOrderBy('id', 'ASC');
 		return $this->findEntities($qb);
 	}
+
+	/**
+	 * All finished sessions of a user (daily and exam), oldest first.
+	 * Feeds derived gamification (streak, XP bonuses, lesson validation).
+	 *
+	 * @return Session[]
+	 */
+	public function findFinishedByUser(string $userId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->tableName)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->isNotNull('finished_at'))
+			->orderBy('finished_at', 'ASC')
+			->addOrderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
 }

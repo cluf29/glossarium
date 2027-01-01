@@ -108,7 +108,13 @@ class SessionControllerTest extends TestCase {
 			'correct' => true,
 			'expected' => 'pomme',
 			'next' => null,
-			'summary' => ['total' => 1, 'firstTryCorrect' => 1, 'wrongWords' => []],
+			'summary' => [
+				'total' => 1,
+				'firstTryCorrect' => 1,
+				'wrongWords' => [],
+				'xpGained' => 30,
+				'gamification' => ['xp' => 30, 'level' => 1],
+			],
 		];
 		$this->service->expects($this->once())->method('answer')
 			->with('fils', 12, ['wordId' => 7, 'answer' => 'apple'])

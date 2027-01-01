@@ -23,6 +23,7 @@ use OCA\Glossarium\Exception\ValidationException;
 use OCA\Glossarium\Service\AnswerGrader;
 use OCA\Glossarium\Service\ExamComposer;
 use OCA\Glossarium\Service\ExerciseSelector;
+use OCA\Glossarium\Service\GamificationService;
 use OCA\Glossarium\Service\LibraryService;
 use OCA\Glossarium\Service\QuizComposer;
 use OCA\Glossarium\Service\SessionService;
@@ -40,6 +41,7 @@ class SessionServiceTest extends TestCase {
 	private ReviewMapper&MockObject $reviewMapper;
 	private LibraryService&MockObject $libraryService;
 	private IDBConnection&MockObject $db;
+	private GamificationService&MockObject $gamificationService;
 	private SessionService $service;
 
 	protected function setUp(): void {
@@ -48,6 +50,14 @@ class SessionServiceTest extends TestCase {
 		$this->reviewMapper = $this->createMock(ReviewMapper::class);
 		$this->libraryService = $this->createMock(LibraryService::class);
 		$this->db = $this->createMock(IDBConnection::class);
+		$this->gamificationService = $this->createMock(GamificationService::class);
+		$this->gamificationService->method('getSnapshot')->willReturn($this->gamificationSnapshot());
+		$this->gamificationService->method('xpGained')->willReturnCallback(
+			static fn (int $firstTryCorrect, bool $isExam, bool $newLessonValidation): int =>
+				max(0, $firstTryCorrect) * GamificationService::XP_PER_FIRST_TRY_CORRECT
+				+ ($isExam ? 0 : GamificationService::XP_DAILY_SESSION_BONUS)
+				+ ($newLessonValidation ? GamificationService::XP_LESSON_VALIDATED_BONUS : 0)
+		);
 		$scheduler = new SrsScheduler();
 		$composer = new QuizComposer(
 			new ExerciseSelector(static fn (array $items): array => $items),
@@ -63,7 +73,29 @@ class SessionServiceTest extends TestCase {
 			new AnswerGrader(),
 			$scheduler,
 			$this->db,
+			$this->gamificationService,
 		);
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function gamificationSnapshot(): array {
+		return [
+			'xp' => 140,
+			'level' => 2,
+			'levelName' => 'Apprenti',
+			'levelMinXp' => 100,
+			'nextLevelXp' => 250,
+			'streak' => 1,
+			'bestStreak' => 1,
+			'daysActive' => 1,
+			'sessionsFinished' => 1,
+			'lessonsValidated' => 0,
+			'badges' => [
+				['id' => 'first-session', 'title' => 'Première session', 'emoji' => '🎉', 'unlocked' => true],
+			],
+		];
 	}
 
 	private function lesson(int $id, int $sortOrder = 0, ?string $title = null, string $owner = 'papa'): Lesson {
@@ -395,6 +427,8 @@ class SessionServiceTest extends TestCase {
 			'wrongWords' => [
 				['wordId' => 1, 'sourceText' => 'apple', 'targetText' => 'pomme'],
 			],
+			'xpGained' => 30,
+			'gamification' => $this->gamificationSnapshot(),
 		], $state['summary']);
 	}
 
@@ -441,7 +475,13 @@ class SessionServiceTest extends TestCase {
 		$this->assertNull($state['question']);
 		$this->assertNotNull($session->getFinishedAt());
 		$this->assertSame([], $session->getQueue());
-		$this->assertSame(['total' => 0, 'firstTryCorrect' => 0, 'wrongWords' => []], $state['summary']);
+		$this->assertSame([
+			'total' => 0,
+			'firstTryCorrect' => 0,
+			'wrongWords' => [],
+			'xpGained' => 20,
+			'gamification' => $this->gamificationSnapshot(),
+		], $state['summary']);
 	}
 
 	public function testGetSessionDegradesBrokenQcmToTyping(): void {
@@ -719,6 +759,8 @@ class SessionServiceTest extends TestCase {
 			'total' => 1,
 			'firstTryCorrect' => 1,
 			'wrongWords' => [],
+			'xpGained' => 30,
+			'gamification' => $this->gamificationSnapshot(),
 		], $result['summary']);
 		$this->assertSame(5, $progress->getBox());
 		$this->assertSame('2027-02-19', $progress->getDueDate());
@@ -768,6 +810,8 @@ class SessionServiceTest extends TestCase {
 			'total' => 1,
 			'firstTryCorrect' => 0,
 			'wrongWords' => [['wordId' => 1, 'sourceText' => 'apple', 'targetText' => 'pomme']],
+			'xpGained' => 20,
+			'gamification' => $this->gamificationSnapshot(),
 		], $result['summary']);
 	}
 
@@ -1071,6 +1115,8 @@ class SessionServiceTest extends TestCase {
 			'total' => 1,
 			'firstTryCorrect' => 1,
 			'wrongWords' => [],
+			'xpGained' => 60,
+			'gamification' => $this->gamificationSnapshot(),
 			'exam' => [
 				'lessonId' => 3,
 				'lessonTitle' => 'Unit 2',
@@ -1134,6 +1180,8 @@ class SessionServiceTest extends TestCase {
 			'wrongWords' => [
 				['wordId' => 1, 'sourceText' => 'chair', 'targetText' => 'la chaise'],
 			],
+			'xpGained' => 0,
+			'gamification' => $this->gamificationSnapshot(),
 			'exam' => [
 				'lessonId' => 3,
 				'lessonTitle' => 'Unit 2',
@@ -1202,6 +1250,9 @@ class SessionServiceTest extends TestCase {
 		$summary = $result['summary'];
 		$this->assertTrue($summary['exam']['passed']);
 		$this->assertTrue($summary['exam']['alreadyValidated']);
+		// Already validated: correct answer XP only, no second +50 bonus.
+		$this->assertSame(10, $summary['xpGained']);
+		$this->assertSame($this->gamificationSnapshot(), $summary['gamification']);
 	}
 
 	public function testGetSessionRemovesDeletedWordAndPreservesDictation(): void {
@@ -1243,6 +1294,7 @@ class SessionServiceTest extends TestCase {
 		$this->assertSame(0, $session->getScoreCorrect());
 		$this->assertSame(0, $session->getPassed());
 		$this->assertSame(0, $state['summary']['total']);
+		$this->assertSame(0, $state['summary']['xpGained']);
 		$this->assertSame('exam', $state['kind']);
 		$this->assertSame(3, $state['lessonId']);
 		$this->assertSame('Unit 2', $state['lessonTitle']);

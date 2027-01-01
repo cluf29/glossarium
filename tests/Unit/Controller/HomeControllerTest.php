@@ -46,6 +46,20 @@ class HomeControllerTest extends TestCase {
 			'totals' => ['lessons' => 1, 'words' => 7, 'seen' => 3, 'dueToday' => 2, 'mastered' => 0, 'byBox' => []],
 			'openSession' => null,
 			'upToDate' => false,
+			'examReady' => ['lessonId' => 3, 'title' => 'Unit 2', 'open' => false],
+			'gamification' => [
+				'xp' => 430,
+				'level' => 3,
+				'levelName' => 'Explorateur',
+				'levelMinXp' => 250,
+				'nextLevelXp' => 450,
+				'streak' => 4,
+				'bestStreak' => 6,
+				'daysActive' => 12,
+				'sessionsFinished' => 18,
+				'lessonsValidated' => 2,
+				'badges' => [],
+			],
 		];
 		$this->service->expects($this->once())->method('getHome')->with('fils')->willReturn($home);
 
@@ -53,5 +67,7 @@ class HomeControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame($home, $response->getData());
+		$this->assertArrayHasKey('gamification', $response->getData());
+		$this->assertArrayHasKey('examReady', $response->getData());
 	}
 }
