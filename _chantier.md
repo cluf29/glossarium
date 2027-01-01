@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Relire l'étape 2b (front père) et l'étape 3 (moteur SRS) livrées en parallèle, commiter, puis lancer l'étape 4 (UI enfant)"
+prochaine_action: "Relire l'étape 4 (UI enfant) livrée par le sous-agent, commiter, puis étape 5 (recette sur nextcloud_home + v0.1.0)"
 maj: 2027-01-01
 session:
 ---
@@ -58,7 +58,9 @@ id app Nextcloud `glossarium`.
   Vite, PHPUnit 6 tests / Vitest 1 test verts. **Étape 2a (API contenu et
   partage) livrée** (`1736c90`, 111 tests PHPUnit). **Étape 2b (front père)
   livrée** (`9cbe9cd`, Vitest 33 tests : leçons, éditeur, import, partage).
-  Étape 3 (moteur SRS) en cours.
+  **Étape 3 (moteur SRS) livrée** (`a8cf0c7`, 233 tests PHPUnit : Leitner 5
+  boîtes 1/3/7/16/35 j, sessions, /home, /progress). Étape 4 (UI enfant) en
+  cours.
 
 ## Références
 
