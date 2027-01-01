@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Faire tester la v1.2.0 (rappel, dictée quotidienne) par Lucas ; recette E2E 1.2.0"
+prochaine_action: "Faire tester la v1.2.0 (rappel, dictée quotidienne) par Lucas"
 maj: 2027-01-01
 session:
 ---
@@ -114,8 +114,9 @@ id app Nextcloud `glossarium`.
   R8, actions CI épinglées, `@nextcloud/vue` 9.15.0). Serveur `10cbec6`
   (408 tests PHPUnit, 97 Vitest), Android `58e38ec` (160 tests JVM,
   versionCode 5, release publiée par la CI sur `glossarium-vth`, APK 1,9 Mo
-  grâce à R8). Dependabot passé en mensuel (limite 1 PR/écosystème). Tâches
-  0004-0006 archivées.
+  grâce à R8). Dependabot retiré (zéro mail ; veille = job `security` CI +
+  audit mensuel). **Recette E2E : 95 PASS / 0 FAIL**. Tâches 0004-0006
+  archivées.
 
 ## Références
 
