@@ -14,3 +14,19 @@
   responsive + mobile v2 ; audio v1 ; programme créé par l'agent. Dépôt
   GitHub cluf29/glossarium créé. v0.1.0 déployée sur nextcloud_home,
   programme injecté (14 leçons, 143 mots) et partagé à toni.salamin.
+- 2027-01-01 (v1.0.0) : cadrage v1.0 (examen de leçon, dictée, ludique) —
+  étapes 1-3 livrées (402 tests PHPUnit), Android 1.0.0, release v1.0.0.
+- 2027-01-01 (audit) : audit sécurité complet (code, dépendances, secrets) —
+  rapport `notes/audit-securite-2027-01.md` ; 3 moyens corrigés (parenthèses
+  2^N, note keystore et identifiants réels sortis du dépôt Android public,
+  historique réécrit) ; v1.0.1 ; automation mensuelle créée.
+- 2027-01-01 (v1.1.0) : verrou d'examen — réussir l'examen d'une leçon pour
+  débloquer la suivante ; échec = leçon remise à zéro ; révision jamais
+  bloquée. CI GitHub Actions + Dependabot (retiré le soir : zéro mail) ;
+  runner self-hosted `glossarium-vth` sur agent-vth ; recette E2E 71 PASS.
+- 2027-01-01 (v1.2.0) : dictée dans la session quotidienne (boîtes 3-5) +
+  rappel quotidien Android (notification locale) + correctifs sécurité
+  faibles ; @nextcloud/vue 9.15.0 ; APK 1,9 Mo (R8) publié par la CI ;
+  recette E2E 95 PASS. Unit 4-5 importées (24 leçons, 251 mots).
+  Automations : routine quotidienne 08:00, revue hebdo dim. 18:00, audit
+  mensuel 1er 09:00. Cadrage « rappel obligatoire + blocage » abandonné.
