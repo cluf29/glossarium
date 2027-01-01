@@ -9,3 +9,8 @@
   Cadrage v1 écrit (`06-decisions/2027-01-01-cadrage-v1.md`). Lexique MORE!
   Unit 1-3 transcrit puis sorti du dépôt (99-sensitive, historique réécrit).
   Étape 1 (socle installable) lancée en sous-agent.
+- 2027-01-01 (suite) : étapes 1-4 livrées et commitées (socle, API contenu,
+  front père, SRS + sessions, UI enfant). Décisions Lucas : toni.salamin ;
+  responsive + mobile v2 ; audio v1 ; programme créé par l'agent. Dépôt
+  GitHub cluf29/glossarium créé. v0.1.0 déployée sur nextcloud_home,
+  programme injecté (14 leçons, 143 mots) et partagé à toni.salamin.

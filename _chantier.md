@@ -61,7 +61,10 @@ id app Nextcloud `glossarium`.
   **Étape 3 (moteur SRS) livrée** (`a8cf0c7`, 233 tests PHPUnit : Leitner 5
   boîtes 1/3/7/16/35 j, sessions, /home, /progress). **Étape 4 (UI enfant)
   livrée** (`27d6aaf`, Vitest 55 tests : accueil, quiz, fin de session, mes
-  leçons, mes mots, bouton Écouter). Étape 5 (recette + v0.1.0) en cours.
+  leçons, mes mots, bouton Écouter). **Étape 5 en cours** : tag `v0.1.0` posé,
+  app déployée sur `nextcloud_home` (`occ app:list` → glossarium 0.1.0),
+  programme injecté dans `lucas.salamin` (14 leçons, 143 mots) et partagé à
+  `toni.salamin` ; recette E2E en cours.
 
 ## Références
 
