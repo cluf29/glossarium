@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Décider avec Lucas : fork de Recall (AGPL-3.0, vérifié compatible NC 34) ou développement propre"
+prochaine_action: "Relire le cadrage v1 (06-decisions/2027-01-01-cadrage-v1.md) puis créer le squelette de l'app Nextcloud"
 maj: 2027-01-01
 session:
 ---
@@ -16,9 +16,17 @@ id app Nextcloud `glossarium`.
 - Demande Lucas du 2027-01-01 : aider son fils à améliorer son vocabulaire
   anglais-français ; « le faire évoluer au fur et à mesure de son savoir » ;
   « après chaque leçon, s'assurer qu'il sache encore les mots ».
-- Contenu de départ candidat : photos du manuel (Unit 1 école / heure /
-  routines, Unit 2 sports / corps, Unit 3 skills / pays / langues / mots et
-  phrases / instruments de musique).
+- Élève : **8H, Valais**, manuel **MORE! Language Book 8e (Cambridge)** +
+  student book + workbook. Anglais d'abord ; l'allemand suivra (prévoir des
+  paires de langues dans le modèle).
+- Produit visé : « une sorte de Babbel ou de Duolingo pour enfant » — leçons,
+  exercices, et surtout des **rappels réguliers des mots passés** (répétition
+  espacée).
+- Lexique de départ transcrit des photos :
+  `01-context/2027-01-01-lexique-more-8e-unit1-3.md` (Unit 1-3, à relire).
+- Décision 2027-01-01 : développement propre d'une app Nextcloud (le fork de
+  Recall est écarté : UI sans français, pas de notion de leçon séquencée,
+  code d'un mois, bus factor 1).
 - Modèle d'app Nextcloud : `~/projets/cave-a-vin/vinarium/` (PHP 8.2+ /
   Vue 3, API REST `/api/v1/`, PHPUnit + Vitest).
 - Instance d'essai : `nextcloud_home` (`nextcloud.my-vth.ch`, NC 34.x).
