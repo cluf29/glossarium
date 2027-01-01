@@ -4,8 +4,13 @@ secrets/
 .env*
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.keystore
 *.kdbx
 id_*
+credentials*
 
 # Node / PHP
 node_modules/
@@ -19,6 +24,10 @@ dist/
 build/
 *.log
 *.bak
+*.sql
+*.dump
+*.zip
+*.tar.gz
 
 # Tests
 .phpunit.cache/
