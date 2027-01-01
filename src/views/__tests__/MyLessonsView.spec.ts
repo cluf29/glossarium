@@ -30,6 +30,7 @@ function mountView() {
 function examStatus(overrides: Partial<LessonExamStatus> = {}): LessonExamStatus {
 	return {
 		unlocked: false,
+		locked: false,
 		open: false,
 		validated: false,
 		validatedAt: null,
@@ -221,6 +222,65 @@ describe('MyLessonsView', () => {
 			.filter(link => link.text() === 'Continuer l’examen')
 		expect(openLinks).toHaveLength(1)
 		expect(openLinks[0].props('to')).toEqual({ name: 'exam', params: { lessonId: 5 } })
+	})
+
+	it('shows the previous-exam lock distinctly and keeps the locked exam not clickable', async () => {
+		getProgress.mockResolvedValue(makeProgress([
+			makeLesson(1, 'Unit 1 — Gate', 10, examStatus({
+				unlocked: true,
+				canRetry: true,
+				required: 8,
+			})),
+			makeLesson(2, 'Unit 2 — Locked by path', 10, examStatus({
+				unlocked: true,
+				locked: true,
+				canRetry: false,
+				required: 8,
+			})),
+			makeLesson(3, 'Unit 3 — Words first', 4, examStatus({
+				unlocked: false,
+				required: 8,
+			})),
+		]))
+
+		const wrapper = mountView()
+		await flushPromises()
+
+		const items = wrapper.findAll('.my-lessons__item')
+
+		const gateLocked = items[1].find('.my-lessons__exam')
+		expect(gateLocked.text()).toContain('Réussis d’abord l’examen de la leçon précédente')
+		expect(gateLocked.text()).not.toContain('Découvre tous les mots d’abord')
+		expect(gateLocked.find('a').exists()).toBe(false)
+		expect(gateLocked.find('button').exists()).toBe(false)
+		expect(gateLocked.find('.my-lessons__exam-button').exists()).toBe(false)
+
+		const wordsFirst = items[2].find('.my-lessons__exam')
+		expect(wordsFirst.text()).toContain('Découvre tous les mots d’abord')
+		expect(wordsFirst.find('a').exists()).toBe(false)
+	})
+
+	it('does not highlight a lesson locked by the exam gate as the current one', async () => {
+		getProgress.mockResolvedValue(makeProgress([
+			makeLesson(1, 'Unit 1 — Gate', 10, examStatus({
+				unlocked: true,
+				canRetry: true,
+				required: 8,
+			})),
+			makeLesson(2, 'Unit 2 — Locked by path', 0, examStatus({
+				unlocked: false,
+				locked: true,
+				required: 8,
+			})),
+		]))
+
+		const wrapper = mountView()
+		await flushPromises()
+
+		const items = wrapper.findAll('.my-lessons__item')
+		expect(items[0].classes()).not.toContain('my-lessons__item--current')
+		expect(items[1].classes()).not.toContain('my-lessons__item--current')
+		expect(items[1].find('.my-lessons__current').exists()).toBe(false)
 	})
 
 	it('shows the server error when progress cannot be loaded', async () => {

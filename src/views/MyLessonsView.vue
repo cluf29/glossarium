@@ -99,6 +99,9 @@
 						>
 							{{ t('glossarium', 'Réessayer demain') }}
 						</button>
+						<span v-else-if="examState(lesson) === 'gateLocked'" class="my-lessons__exam-locked">
+							{{ t('glossarium', 'Réussis d’abord l’examen de la leçon précédente') }}
+						</span>
 						<span v-else-if="examState(lesson) === 'locked'" class="my-lessons__exam-locked">
 							{{ t('glossarium', 'Découvre tous les mots d’abord') }}
 						</span>
@@ -118,6 +121,7 @@ import { computed, onMounted, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
 import ArrowLeft from 'vue-material-design-icons/ArrowLeft.vue'
 import { getProgress } from '@/api/client'
+import { formatDate } from '@/utils/date'
 import { errorMessage } from '@/utils/errorMessage'
 import type { LessonProgress, ProgressSummary } from '@/types/api'
 
@@ -125,10 +129,11 @@ const progress = ref<ProgressSummary | null>(null)
 const loading = ref(true)
 const errorMsg = ref('')
 
-type ExamState = 'locked' | 'open' | 'blocked' | 'validated' | 'ready'
+type ExamState = 'gateLocked' | 'locked' | 'open' | 'blocked' | 'validated' | 'ready'
 
 const currentLessonId = computed<number | null>(() => {
-	const current = progress.value?.lessons.find(lesson => lesson.seen < lesson.total)
+	const current = progress.value?.lessons.find(lesson =>
+		lesson.seen < lesson.total && lesson.exam?.locked !== true)
 	return current?.lessonId ?? null
 })
 
@@ -175,6 +180,9 @@ function examState(lesson: LessonProgress): ExamState | null {
 	if (!exam) {
 		return null
 	}
+	if (exam.locked === true) {
+		return 'gateLocked'
+	}
 	if (!exam.unlocked) {
 		return 'locked'
 	}
@@ -198,23 +206,6 @@ function examActionLabel(state: ExamState | null): string {
 		return t('glossarium', 'Refaire l’examen')
 	}
 	return t('glossarium', 'Examen')
-}
-
-function formatDate(value: string | null): string {
-	if (value === null || value === '') {
-		return ''
-	}
-	const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-	if (dateOnly) {
-		return `${dateOnly[3]}.${dateOnly[2]}.${dateOnly[1]}`
-	}
-	const parsed = new Date(value)
-	if (Number.isNaN(parsed.getTime())) {
-		return value
-	}
-	const day = String(parsed.getDate()).padStart(2, '0')
-	const month = String(parsed.getMonth() + 1).padStart(2, '0')
-	return `${day}.${month}.${parsed.getFullYear()}`
 }
 </script>
 

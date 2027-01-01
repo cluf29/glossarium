@@ -62,6 +62,7 @@
 					</div>
 
 					<router-link
+						v-if="showStart"
 						:to="{ name: 'quiz' }"
 						class="home-view__start"
 					>
@@ -69,7 +70,15 @@
 					</router-link>
 				</template>
 
-				<p v-else class="home-view__up-to-date">
+				<div
+					v-if="gate"
+					class="home-view__gate"
+					:class="{ 'home-view__gate--waiting': !gate.canRetry }"
+				>
+					<p class="home-view__gate-message">{{ gateMessage }}</p>
+					<p v-if="gateRetryHint" class="home-view__gate-hint">{{ gateRetryHint }}</p>
+				</div>
+				<p v-else-if="!showWork" class="home-view__up-to-date">
 					{{ t('glossarium', 'Tout est à jour. À demain !') }}
 				</p>
 			</section>
@@ -106,6 +115,7 @@ import { translate as t } from '@nextcloud/l10n'
 import GamificationHeader from '@/components/GamificationHeader.vue'
 import MascotBubble from '@/components/MascotBubble.vue'
 import { getHome } from '@/api/client'
+import { formatDate } from '@/utils/date'
 import { errorMessage } from '@/utils/errorMessage'
 import { mascotMessage, streakCheer } from '@/utils/encouragements'
 import type { HomeSummary } from '@/types/api'
@@ -119,6 +129,44 @@ const showWork = computed(() => {
 		return false
 	}
 	return home.value.openSession !== null || !home.value.upToDate
+})
+
+const gate = computed(() => home.value?.gate ?? null)
+
+const showStart = computed(() => {
+	const value = home.value
+	if (value === null) {
+		return false
+	}
+	if (value.openSession !== null) {
+		return true
+	}
+	if (value.gate === null || value.gate === undefined) {
+		return true
+	}
+	// Le verrou d'examen ne bloque jamais la révision : les mots dus restent faits.
+	return value.dueToday > 0
+})
+
+const gateMessage = computed(() => {
+	const current = gate.value
+	if (current === null) {
+		return ''
+	}
+	if (current.canRetry) {
+		return t('glossarium', 'Réussis l’examen de “{title}” pour débloquer la leçon suivante', {
+			title: current.title,
+		})
+	}
+	return t('glossarium', 'Examen à retenter demain')
+})
+
+const gateRetryHint = computed(() => {
+	const current = gate.value
+	if (current === null || current.canRetry || current.retryFrom === null) {
+		return ''
+	}
+	return t('glossarium', 'Disponible le {date}', { date: formatDate(current.retryFrom) })
 })
 
 const cocoMessage = computed(() => {
@@ -366,6 +414,31 @@ async function load(): Promise<void> {
 .home-view__start:focus-visible {
 	background: var(--color-primary-element-hover, #006fa8);
 	color: var(--color-primary-text, #ffffff);
+}
+
+.home-view__gate {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	padding: 0.85rem 1rem;
+	border-radius: var(--border-radius-large, 12px);
+	background: color-mix(in srgb, var(--color-primary-element, #0082c9) 10%, var(--color-main-background));
+}
+
+.home-view__gate--waiting {
+	background: color-mix(in srgb, var(--color-warning, #f0ad4e) 16%, var(--color-main-background));
+}
+
+.home-view__gate-message {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+}
+
+.home-view__gate-hint {
+	margin: 0;
+	font-size: 0.95rem;
+	color: var(--color-text-maxcontrast);
 }
 
 .home-view__up-to-date {

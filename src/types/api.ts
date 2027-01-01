@@ -207,6 +207,14 @@ export interface ExamReady {
 	open: boolean
 }
 
+export interface HomeGate {
+	lessonId: number
+	title: string
+	open: boolean
+	canRetry: boolean
+	retryFrom: string | null
+}
+
 export interface HomeSummary {
 	dueToday: number
 	newAvailable: number
@@ -222,11 +230,13 @@ export interface HomeSummary {
 	openSession: SessionState | null
 	upToDate: boolean
 	examReady?: ExamReady | null
+	gate?: HomeGate | null
 	gamification?: GamificationSnapshot
 }
 
 export interface LessonExamStatus {
 	unlocked: boolean
+	locked?: boolean
 	open: boolean
 	validated: boolean
 	validatedAt: string | null
