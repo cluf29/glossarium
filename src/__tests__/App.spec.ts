@@ -12,6 +12,19 @@ vi.mock('@nextcloud/vue/components/NcContent', () => ({
 		template: '<div class="stub-content"><slot /></div>',
 	},
 }))
+vi.mock('@nextcloud/vue/components/NcAppNavigation', () => ({
+	default: {
+		name: 'NcAppNavigation',
+		template: '<nav class="stub-nav"><slot /></nav>',
+	},
+}))
+vi.mock('@nextcloud/vue/components/NcAppNavigationItem', () => ({
+	default: {
+		name: 'NcAppNavigationItem',
+		props: ['name', 'to'],
+		template: '<div class="stub-nav-item">{{ name }}</div>',
+	},
+}))
 vi.mock('@nextcloud/vue/components/NcAppContent', () => ({
 	default: {
 		name: 'NcAppContent',
@@ -22,8 +35,15 @@ vi.mock('@nextcloud/vue/components/NcAppContent', () => ({
 import App from '@/App.vue'
 
 describe('App', () => {
-	it('renders the Glossarium placeholder', () => {
-		const wrapper = mount(App)
-		expect(wrapper.find('h1').text()).toBe('Glossarium')
+	it('renders the Apprendre and Leçons navigation tabs', () => {
+		const wrapper = mount(App, {
+			global: {
+				stubs: {
+					RouterView: { template: '<div class="stub-router-view" />' },
+				},
+			},
+		})
+		const items = wrapper.findAll('.stub-nav-item').map(item => item.text())
+		expect(items).toEqual(['Apprendre', 'Leçons'])
 	})
 })
