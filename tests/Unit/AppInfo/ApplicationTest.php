@@ -22,7 +22,7 @@ class ApplicationTest extends TestCase {
 		$info = simplexml_load_file(__DIR__ . '/../../../appinfo/info.xml');
 		$this->assertNotFalse($info);
 		$this->assertSame(Application::APP_ID, (string)$info->id);
-		$this->assertSame('1.0.1', (string)$info->version);
+		$this->assertSame('1.1.0', (string)$info->version);
 		$this->assertSame('agpl', (string)$info->licence);
 	}
 }

@@ -5,6 +5,30 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 1.1.0 — 2027-01-01
+
+Lesson gate: pass a lesson's exam to unlock the next one.
+
+### Added
+
+- **Lesson gate** — a lesson's new words are only offered once every earlier
+  lesson of the same language pair has been validated by a passed exam. The
+  daily revision (due words) is never blocked and still covers every lesson.
+- **Home `gate`** — `/api/v1/home` exposes the lesson whose exam must be
+  passed to continue (`lessonId`, `title`, `open`, `canRetry`, `retryFrom`);
+  `currentLesson` and `newAvailable` only count open lessons.
+- **Exam `locked`** — `/api/v1/progress` lesson exam status gains `locked`;
+  `POST /api/v1/lessons/{id}/exam` returns 400 for a locked lesson.
+- **Failed exam resets the lesson** — the progress of the lesson's words is
+  cleared so the lesson can be learned again; the exam unlocks again once
+  every word has been seen again. Review history is kept (no double XP).
+
+### Changed
+
+- The web UI shows the gate message on the home screen, marks locked lessons
+  in “Mes leçons” and explains the failed-exam reset.
+- CI (GitHub Actions: tests + security audit) and Dependabot added.
+
 ## 1.0.1 — 2027-01-01
 
 Security hardening after the first security audit.

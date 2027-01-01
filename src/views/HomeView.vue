@@ -141,7 +141,11 @@ const showStart = computed(() => {
 	if (value.openSession !== null) {
 		return true
 	}
-	return !value.gate
+	if (value.gate === null || value.gate === undefined) {
+		return true
+	}
+	// Le verrou d'examen ne bloque jamais la révision : les mots dus restent faits.
+	return value.dueToday > 0
 })
 
 const gateMessage = computed(() => {

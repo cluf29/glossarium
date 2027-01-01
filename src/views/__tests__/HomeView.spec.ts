@@ -272,7 +272,32 @@ describe('HomeView', () => {
 		expect(wrapper.find('.home-view__gate-message').text()).toContain('Réussis l’examen')
 		expect(wrapper.find('.home-view__up-to-date').exists()).toBe(false)
 		const linkTexts = wrapper.findAllComponents(RouterLinkStub).map(link => link.text())
+		// La révision reste possible même quand le verrou d'examen est fermé.
+		expect(linkTexts).toContain('Commencer')
+	})
+
+	it('hides the Commencer button when the exam gate is closed and nothing is due', async () => {
+		getHome.mockResolvedValue(makeHome({
+			dueToday: 0,
+			newAvailable: 0,
+			currentLesson: null,
+			upToDate: true,
+			gate: {
+				lessonId: 1,
+				title: 'Unit 1 — School subjects',
+				open: false,
+				canRetry: true,
+				retryFrom: null,
+			},
+			examReady: { lessonId: 1, title: 'Unit 1 — School subjects', open: false },
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		const linkTexts = wrapper.findAllComponents(RouterLinkStub).map(link => link.text())
 		expect(linkTexts).not.toContain('Commencer')
+		expect(wrapper.find('.home-view__gate-message').text()).toContain('Réussis l’examen')
 	})
 
 	it('keeps the Continuer button for an already open session when the exam gate is closed', async () => {
