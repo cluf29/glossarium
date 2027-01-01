@@ -26,5 +26,12 @@ return [
 		['name' => 'share#index',   'url' => '/api/v1/shares',           'verb' => 'GET'],
 		['name' => 'share#create',  'url' => '/api/v1/shares',           'verb' => 'POST'],
 		['name' => 'share#destroy', 'url' => '/api/v1/shares/{userId}',  'verb' => 'DELETE'],
+
+		// Home, quiz sessions and progress
+		['name' => 'home#index',      'url' => '/api/v1/home',                  'verb' => 'GET'],
+		['name' => 'session#create',  'url' => '/api/v1/sessions',              'verb' => 'POST'],
+		['name' => 'session#show',    'url' => '/api/v1/sessions/{id}',         'verb' => 'GET'],
+		['name' => 'session#answer',  'url' => '/api/v1/sessions/{id}/answers', 'verb' => 'POST'],
+		['name' => 'progress#index',  'url' => '/api/v1/progress',              'verb' => 'GET'],
 	],
 ];

@@ -12,6 +12,8 @@ namespace OCA\Glossarium\Tests\Unit\Service;
 use DateTime;
 use OCA\Glossarium\Db\Lesson;
 use OCA\Glossarium\Db\LessonMapper;
+use OCA\Glossarium\Db\Progress;
+use OCA\Glossarium\Db\ProgressMapper;
 use OCA\Glossarium\Db\Share;
 use OCA\Glossarium\Db\ShareMapper;
 use OCA\Glossarium\Db\Word;
@@ -31,6 +33,7 @@ class LessonServiceTest extends TestCase {
 	private WordMapper&MockObject $wordMapper;
 	private ShareMapper&MockObject $shareMapper;
 	private LessonImportParser&MockObject $importParser;
+	private ProgressMapper&MockObject $progressMapper;
 	private LessonService $service;
 
 	protected function setUp(): void {
@@ -38,11 +41,13 @@ class LessonServiceTest extends TestCase {
 		$this->wordMapper = $this->createMock(WordMapper::class);
 		$this->shareMapper = $this->createMock(ShareMapper::class);
 		$this->importParser = $this->createMock(LessonImportParser::class);
+		$this->progressMapper = $this->createMock(ProgressMapper::class);
 		$this->service = new LessonService(
 			$this->lessonMapper,
 			$this->wordMapper,
 			$this->shareMapper,
 			$this->importParser,
+			$this->progressMapper,
 		);
 	}
 
@@ -128,6 +133,7 @@ class LessonServiceTest extends TestCase {
 			$this->word(10, 1),
 			$this->word(11, 1, 'cat', 'chat'),
 		]);
+		$this->progressMapper->method('findByUserAndWords')->with('papa', [10, 11])->willReturn([]);
 
 		$lesson = $this->service->getLesson('papa', 1);
 
@@ -135,7 +141,43 @@ class LessonServiceTest extends TestCase {
 		$this->assertSame('owner', $lesson['role']);
 		$this->assertSame(2, $lesson['wordCount']);
 		$this->assertSame([10, 11], array_column($lesson['words'], 'id'));
-		$this->assertArrayNotHasKey('box', $lesson['words'][0]);
+		$this->assertSame(0, $lesson['words'][0]['box']);
+		$this->assertFalse($lesson['words'][0]['seen']);
+		$this->assertNull($lesson['words'][0]['dueDate']);
+		$this->assertSame(0, $lesson['words'][0]['correctCount']);
+		$this->assertSame(0, $lesson['words'][0]['wrongCount']);
+	}
+
+	public function testGetLessonIncludesCurrentUserProgressPerWord(): void {
+		$this->lessonMapper->method('find')->with(1)->willReturn($this->lesson(1, 'papa'));
+		$this->shareMapper->method('findOneByPair')->with('papa', 'fils')
+			->willReturn($this->share('papa', 'fils'));
+		$this->wordMapper->method('findByLesson')->with(1)->willReturn([
+			$this->word(10, 1),
+			$this->word(11, 1, 'cat', 'chat'),
+		]);
+		$progress = new Progress();
+		$progress->setId(3);
+		$progress->setUserId('fils');
+		$progress->setWordId(10);
+		$progress->setBox(3);
+		$progress->setDueDate('2027-01-15');
+		$progress->setLastReviewedAt(new DateTime('2027-01-08T10:00:00+00:00'));
+		$progress->setCorrectCount(2);
+		$progress->setWrongCount(1);
+		$progress->setCreatedAt(new DateTime('2027-01-02T10:00:00+00:00'));
+		$this->progressMapper->method('findByUserAndWords')->with('fils', [10, 11])->willReturn([$progress]);
+
+		$lesson = $this->service->getLesson('fils', 1);
+
+		$this->assertSame(3, $lesson['words'][0]['box']);
+		$this->assertSame('2027-01-15', $lesson['words'][0]['dueDate']);
+		$this->assertSame('2027-01-08T10:00:00+00:00', $lesson['words'][0]['lastReviewedAt']);
+		$this->assertSame(2, $lesson['words'][0]['correctCount']);
+		$this->assertSame(1, $lesson['words'][0]['wrongCount']);
+		$this->assertTrue($lesson['words'][0]['seen']);
+		$this->assertSame(0, $lesson['words'][1]['box']);
+		$this->assertFalse($lesson['words'][1]['seen']);
 	}
 
 	public function testGetLessonAllowsSharedUserReadOnly(): void {

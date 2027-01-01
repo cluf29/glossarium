@@ -13,6 +13,8 @@ use DateTime;
 use DateTimeZone;
 use OCA\Glossarium\Db\Lesson;
 use OCA\Glossarium\Db\LessonMapper;
+use OCA\Glossarium\Db\Progress;
+use OCA\Glossarium\Db\ProgressMapper;
 use OCA\Glossarium\Db\ShareMapper;
 use OCA\Glossarium\Db\Word;
 use OCA\Glossarium\Db\WordMapper;
@@ -43,6 +45,7 @@ class LessonService {
 		private readonly WordMapper $wordMapper,
 		private readonly ShareMapper $shareMapper,
 		private readonly LessonImportParser $importParser,
+		private readonly ProgressMapper $progressMapper,
 	) {
 	}
 
@@ -92,7 +95,7 @@ class LessonService {
 	public function getLesson(string $userId, int $lessonId): array {
 		[$lesson, $role] = $this->resolveLessonAccess($userId, $lessonId);
 		$words = $this->wordMapper->findByLesson($lessonId);
-		return $this->lessonDetail($lesson, $role, $words);
+		return $this->lessonDetail($lesson, $role, $words, $this->progressByWord($userId, $words));
 	}
 
 	/**
@@ -167,7 +170,7 @@ class LessonService {
 		}
 
 		$words = $this->wordMapper->findByLesson($lessonId);
-		return $this->lessonDetail($lesson, $role, $words);
+		return $this->lessonDetail($lesson, $role, $words, $this->progressByWord($userId, $words));
 	}
 
 	/**
@@ -383,13 +386,42 @@ class LessonService {
 
 	/**
 	 * @param Word[] $words
+	 * @return array<int, Progress> word id => progress
+	 */
+	private function progressByWord(string $userId, array $words): array {
+		if ($words === []) {
+			return [];
+		}
+		$wordIds = array_map(static fn (Word $word): int => (int)$word->getId(), $words);
+		$map = [];
+		foreach ($this->progressMapper->findByUserAndWords($userId, $wordIds) as $progress) {
+			$map[(int)$progress->getWordId()] = $progress;
+		}
+		return $map;
+	}
+
+	/**
+	 * @param Word[] $words
+	 * @param array<int, Progress> $progressByWord
 	 * @return array<string, mixed>
 	 */
-	private function lessonDetail(Lesson $lesson, string $role, array $words): array {
+	private function lessonDetail(Lesson $lesson, string $role, array $words, array $progressByWord = []): array {
+		$serializedWords = [];
+		foreach ($words as $word) {
+			$progress = $progressByWord[(int)$word->getId()] ?? null;
+			$serializedWords[] = array_merge($word->jsonSerialize(), [
+				'box' => $progress?->getBox() ?? 0,
+				'dueDate' => $progress?->getDueDate(),
+				'lastReviewedAt' => $progress?->getLastReviewedAt()?->format(DateTime::ATOM),
+				'correctCount' => $progress?->getCorrectCount() ?? 0,
+				'wrongCount' => $progress?->getWrongCount() ?? 0,
+				'seen' => $progress !== null,
+			]);
+		}
 		return array_merge($lesson->jsonSerialize(), [
 			'role' => $role,
 			'wordCount' => count($words),
-			'words' => array_map(static fn (Word $word): array => $word->jsonSerialize(), $words),
+			'words' => $serializedWords,
 		]);
 	}
 

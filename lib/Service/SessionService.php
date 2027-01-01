@@ -1,0 +1,489 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2027 Glossarium contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+namespace OCA\Glossarium\Service;
+
+use DateTime;
+use DateTimeZone;
+use OCA\Glossarium\Db\Progress;
+use OCA\Glossarium\Db\ProgressMapper;
+use OCA\Glossarium\Db\Review;
+use OCA\Glossarium\Db\ReviewMapper;
+use OCA\Glossarium\Db\Session;
+use OCA\Glossarium\Db\SessionMapper;
+use OCA\Glossarium\Db\Word;
+use OCA\Glossarium\Exception\NotFoundException;
+use OCA\Glossarium\Exception\ValidationException;
+use OCP\AppFramework\Db\DoesNotExistException;
+
+/**
+ * Server-side quiz session engine. The remaining queue lives in the session
+ * row (JSON) so the client is a stateless "question -> answer -> next" loop
+ * that survives a page reload.
+ *
+ * Grading, progress planning, review journaling, retry handling and on-the-fly
+ * cleanup of deleted words all happen here.
+ */
+class SessionService {
+	public function __construct(
+		private readonly SessionMapper $sessionMapper,
+		private readonly ProgressMapper $progressMapper,
+		private readonly ReviewMapper $reviewMapper,
+		private readonly LibraryService $libraryService,
+		private readonly QuizComposer $quizComposer,
+		private readonly AnswerGrader $answerGrader,
+		private readonly SrsScheduler $srsScheduler,
+	) {
+	}
+
+	/**
+	 * Creates a new session or resumes the user's unfinished one.
+	 *
+	 * @return array{sessionId: ?int, question: ?array<string, mixed>}
+	 */
+	public function createOrResume(string $userId, ?string $today = null): array {
+		$today ??= $this->srsScheduler->today();
+		$library = $this->libraryService->getAccessibleLibrary($userId);
+		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+
+		$open = $this->sessionMapper->findOpenByUser($userId);
+		if ($open !== null) {
+			$this->sanitizeQueue($open, $wordsById);
+			if ($open->getFinishedAt() === null) {
+				$state = $this->buildState($open, $wordsById);
+				return [
+					'sessionId' => (int)$open->getId(),
+					'question' => $state['question'],
+				];
+			}
+		}
+
+		$progressByWord = $this->indexProgress($this->progressMapper->findByUser($userId));
+		$queue = $this->quizComposer->compose(
+			$library['lessons'],
+			$library['wordsByLesson'],
+			$progressByWord,
+			$today,
+		);
+		if ($queue === []) {
+			return ['sessionId' => null, 'question' => null];
+		}
+
+		$session = new Session();
+		$session->setUserId($userId);
+		$session->setStartedAt($this->now());
+		$session->setFinishedAt(null);
+		$session->setQueue($queue);
+		$session = $this->sessionMapper->insert($session);
+
+		return [
+			'sessionId' => (int)$session->getId(),
+			'question' => $this->buildQuestion($queue[0], $queue, $wordsById, 0),
+		];
+	}
+
+	/**
+	 * Session state: current question, progress (n/total) and summary once finished.
+	 *
+	 * @return array<string, mixed>
+	 * @throws NotFoundException when the session does not exist or belongs to another user
+	 */
+	public function getSession(string $userId, int $sessionId, ?string $today = null): array {
+		$session = $this->findOwnedSession($userId, $sessionId);
+		$library = $this->libraryService->getAccessibleLibrary($userId);
+		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+		if ($session->getFinishedAt() === null) {
+			$this->sanitizeQueue($session, $wordsById);
+		}
+		return $this->buildState($session, $wordsById);
+	}
+
+	/**
+	 * State of the user's unfinished session, if any (for the home screen).
+	 *
+	 * @return ?array<string, mixed>
+	 */
+	public function getOpenSessionState(string $userId): ?array {
+		$open = $this->sessionMapper->findOpenByUser($userId);
+		if ($open === null) {
+			return null;
+		}
+		$library = $this->libraryService->getAccessibleLibrary($userId);
+		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+		$this->sanitizeQueue($open, $wordsById);
+		if ($open->getFinishedAt() !== null) {
+			return null;
+		}
+		return $this->buildState($open, $wordsById);
+	}
+
+	/**
+	 * Grades the answer to the current question, updates progress, journals
+	 * the review, pops the queue and appends a retry on a first-attempt miss.
+	 *
+	 * @param array<string, mixed> $data {wordId, answer}
+	 * @return array{correct: bool, expected: string, next: ?array<string, mixed>, summary?: array<string, mixed>}
+	 * @throws NotFoundException
+	 * @throws ValidationException
+	 */
+	public function answer(string $userId, int $sessionId, array $data, ?string $today = null): array {
+		$today ??= $this->srsScheduler->today();
+		$session = $this->findOwnedSession($userId, $sessionId);
+		$library = $this->libraryService->getAccessibleLibrary($userId);
+		$wordsById = LibraryService::indexWords($library['wordsByLesson']);
+
+		if ($session->getFinishedAt() === null) {
+			$this->sanitizeQueue($session, $wordsById);
+		}
+		if ($session->getFinishedAt() !== null) {
+			throw new ValidationException('Cette session est terminée');
+		}
+		$queue = $session->getQueue() ?? [];
+		if ($queue === []) {
+			throw new ValidationException('Cette session est terminée');
+		}
+		$item = $queue[0];
+
+		$wordId = $this->parseInt($data['wordId'] ?? null);
+		if ($wordId === null) {
+			throw new ValidationException('L\'identifiant du mot est requis');
+		}
+		if ($wordId !== (int)$item['word_id']) {
+			throw new ValidationException('La réponse ne correspond pas à la question en cours');
+		}
+		$word = $wordsById[$wordId] ?? null;
+		if ($word === null) {
+			throw new ValidationException('Ce mot n\'est plus disponible');
+		}
+
+		$exercise = (string)($item['exercise'] ?? '');
+		$answer = $data['answer'] ?? null;
+		if ($answer === null) {
+			throw new ValidationException('La réponse est requise');
+		}
+		if ($exercise === ExerciseSelector::EXERCISE_QCM) {
+			$answerId = $this->parseInt($answer);
+			$optionIds = array_map('intval', $item['option_ids'] ?? []);
+			if ($answerId === null || !in_array($answerId, $optionIds, true)) {
+				throw new ValidationException('Option de réponse invalide');
+			}
+			$correct = $this->answerGrader->gradeQcm($answerId, $wordId);
+			$expected = (string)$word->getTargetText();
+		} elseif ($exercise === ExerciseSelector::EXERCISE_TYPING) {
+			if (!is_string($answer)) {
+				throw new ValidationException('La réponse doit être un texte');
+			}
+			$correct = $this->answerGrader->gradeTyping($answer, (string)$word->getSourceText());
+			$expected = (string)$word->getSourceText();
+		} else {
+			throw new ValidationException('Type d\'exercice inconnu');
+		}
+
+		$answeredBefore = $this->reviewMapper->countBySession($sessionId);
+		$isRetry = (bool)($item['is_retry'] ?? false);
+		$this->recordAnswer($userId, $sessionId, $word, $exercise, $isRetry, $correct, $today);
+
+		array_shift($queue);
+		if (!$correct && !$isRetry) {
+			$retry = $item;
+			$retry['is_retry'] = true;
+			$queue[] = $retry;
+		}
+		$session->setQueue($queue);
+		$finished = false;
+		if ($queue === []) {
+			$session->setFinishedAt($this->now());
+			$finished = true;
+		}
+		$session = $this->sessionMapper->update($session);
+
+		$next = $finished
+			? null
+			: $this->buildQuestion($queue[0], $queue, $wordsById, $answeredBefore + 1);
+
+		$result = [
+			'correct' => $correct,
+			'expected' => $expected,
+			'next' => $next,
+		];
+		if ($finished) {
+			$result['summary'] = $this->buildSummary($sessionId, $wordsById);
+		}
+		return $result;
+	}
+
+	/**
+	 * Removes disappeared words from the remaining queue, degrades broken QCM
+	 * items to typing, and finishes the session if nothing is left. Persists
+	 * the session only when something actually changed.
+	 *
+	 * @param array<int, Word> $wordsById
+	 */
+	private function sanitizeQueue(Session $session, array $wordsById): void {
+		$queue = $session->getQueue() ?? [];
+		$sanitized = [];
+		foreach ($queue as $item) {
+			if (!is_array($item)) {
+				continue;
+			}
+			$wordId = isset($item['word_id']) ? (int)$item['word_id'] : 0;
+			if (!isset($wordsById[$wordId])) {
+				continue;
+			}
+			$exercise = ($item['exercise'] ?? '') === ExerciseSelector::EXERCISE_QCM
+				? ExerciseSelector::EXERCISE_QCM
+				: ExerciseSelector::EXERCISE_TYPING;
+			$newItem = [
+				'word_id' => $wordId,
+				'exercise' => $exercise,
+			];
+			if ($exercise === ExerciseSelector::EXERCISE_QCM) {
+				$optionIds = [];
+				foreach (($item['option_ids'] ?? []) as $optionId) {
+					$optionId = (int)$optionId;
+					if (isset($wordsById[$optionId]) && !in_array($optionId, $optionIds, true)) {
+						$optionIds[] = $optionId;
+					}
+				}
+				if (!in_array($wordId, $optionIds, true)) {
+					$optionIds[] = $wordId;
+				}
+				if (count($optionIds) < 2) {
+					$newItem['exercise'] = ExerciseSelector::EXERCISE_TYPING;
+				} else {
+					$newItem['option_ids'] = $optionIds;
+				}
+			}
+			$newItem['is_retry'] = (bool)($item['is_retry'] ?? false);
+			$sanitized[] = $newItem;
+		}
+
+		$changed = json_encode($sanitized) !== json_encode($queue);
+		if ($changed) {
+			$session->setQueue($sanitized);
+		}
+		if ($sanitized === [] && $session->getFinishedAt() === null) {
+			$session->setFinishedAt($this->now());
+			$changed = true;
+		}
+		if ($changed) {
+			$this->sessionMapper->update($session);
+		}
+	}
+
+	/**
+	 * @param array<int, Word> $wordsById
+	 * @return array<string, mixed>
+	 */
+	private function buildState(Session $session, array $wordsById): array {
+		$sessionId = (int)$session->getId();
+		$queue = $session->getQueue() ?? [];
+		$finished = $session->getFinishedAt() !== null;
+		$answered = $this->reviewMapper->countBySession($sessionId);
+
+		$question = null;
+		if (!$finished && $queue !== []) {
+			$question = $this->buildQuestion($queue[0], $queue, $wordsById, $answered);
+		}
+
+		$state = [
+			'sessionId' => $sessionId,
+			'finished' => $finished,
+			'question' => $question,
+			'index' => $finished ? $answered : $answered + 1,
+			'total' => $answered + count($queue),
+		];
+		if ($finished) {
+			$state['summary'] = $this->buildSummary($sessionId, $wordsById);
+		}
+		return $state;
+	}
+
+	/**
+	 * @param array<string, mixed> $item
+	 * @param list<array<string, mixed>> $queue
+	 * @param array<int, Word> $wordsById
+	 * @return array<string, mixed>
+	 */
+	private function buildQuestion(array $item, array $queue, array $wordsById, int $answered): array {
+		$wordId = (int)$item['word_id'];
+		$word = $wordsById[$wordId] ?? null;
+		if ($word === null) {
+			throw new NotFoundException('Mot introuvable');
+		}
+		$isQcm = ($item['exercise'] ?? '') === ExerciseSelector::EXERCISE_QCM;
+		$question = [
+			'wordId' => $wordId,
+			'exercise' => $isQcm ? ExerciseSelector::EXERCISE_QCM : ExerciseSelector::EXERCISE_TYPING,
+			'direction' => $isQcm ? 'en_fr' : 'fr_en',
+			'prompt' => $isQcm ? (string)$word->getSourceText() : (string)$word->getTargetText(),
+		];
+		if ($isQcm) {
+			$options = [];
+			foreach (($item['option_ids'] ?? []) as $optionId) {
+				$optionId = (int)$optionId;
+				if (!isset($wordsById[$optionId])) {
+					continue;
+				}
+				$options[] = [
+					'wordId' => $optionId,
+					'text' => (string)$wordsById[$optionId]->getTargetText(),
+				];
+			}
+			$question['options'] = $options;
+		}
+		$question['index'] = $answered + 1;
+		$question['total'] = $answered + count($queue);
+		return $question;
+	}
+
+	/**
+	 * Updates progress (planning decided by the first answer of the session)
+	 * and appends the review journal row.
+	 */
+	private function recordAnswer(
+		string $userId,
+		int $sessionId,
+		Word $word,
+		string $exercise,
+		bool $isRetry,
+		bool $correct,
+		string $today,
+	): void {
+		$wordId = (int)$word->getId();
+		$now = $this->now();
+		$progress = $this->progressMapper->findByUserAndWord($userId, $wordId);
+		$currentBox = $progress?->getBox();
+
+		$planning = !$isRetry || $currentBox === null;
+		if ($planning) {
+			$schedule = $this->srsScheduler->schedule($currentBox, $correct, $today);
+			$boxBefore = $schedule['boxBefore'];
+			$boxAfter = $schedule['box'];
+			$dueDate = $schedule['dueDate'];
+		} else {
+			$boxBefore = $currentBox;
+			$boxAfter = $currentBox;
+			$dueDate = null;
+		}
+
+		if ($progress === null) {
+			$progress = new Progress();
+			$progress->setUserId($userId);
+			$progress->setWordId($wordId);
+			$progress->setBox($boxAfter);
+			$progress->setDueDate($dueDate ?? $this->srsScheduler->nextDueDate($today, $boxAfter));
+			$progress->setLastReviewedAt($now);
+			$progress->setCorrectCount($correct ? 1 : 0);
+			$progress->setWrongCount($correct ? 0 : 1);
+			$progress->setCreatedAt($now);
+			$this->progressMapper->insert($progress);
+		} else {
+			if ($planning) {
+				$progress->setBox($boxAfter);
+				$progress->setDueDate($dueDate);
+			}
+			$progress->setLastReviewedAt($now);
+			$progress->setCorrectCount($progress->getCorrectCount() + ($correct ? 1 : 0));
+			$progress->setWrongCount($progress->getWrongCount() + ($correct ? 0 : 1));
+			$this->progressMapper->update($progress);
+		}
+
+		$review = new Review();
+		$review->setUserId($userId);
+		$review->setWordId($wordId);
+		$review->setSessionId($sessionId);
+		$review->setReviewedAt($now);
+		$review->setResult($correct ? 'ok' : 'wrong');
+		$review->setExercise($exercise);
+		$review->setBoxBefore($boxBefore);
+		$review->setBoxAfter($boxAfter);
+		$this->reviewMapper->insert($review);
+	}
+
+	/**
+	 * @param array<int, Word> $wordsById
+	 * @return array{total: int, firstTryCorrect: int, wrongWords: list<array{wordId: int, sourceText: string, targetText: string}>}
+	 */
+	private function buildSummary(int $sessionId, array $wordsById): array {
+		$reviews = $this->reviewMapper->findBySession($sessionId);
+		$firstByWord = [];
+		foreach ($reviews as $review) {
+			$wordId = (int)$review->getWordId();
+			if (!array_key_exists($wordId, $firstByWord)) {
+				$firstByWord[$wordId] = $review;
+			}
+		}
+
+		$firstTryCorrect = 0;
+		$wrongWords = [];
+		foreach ($firstByWord as $wordId => $review) {
+			if ($review->getResult() === 'ok') {
+				$firstTryCorrect++;
+				continue;
+			}
+			$word = $wordsById[$wordId] ?? null;
+			if ($word === null) {
+				continue;
+			}
+			$wrongWords[] = [
+				'wordId' => $wordId,
+				'sourceText' => (string)$word->getSourceText(),
+				'targetText' => (string)$word->getTargetText(),
+			];
+		}
+
+		return [
+			'total' => count($firstByWord),
+			'firstTryCorrect' => $firstTryCorrect,
+			'wrongWords' => $wrongWords,
+		];
+	}
+
+	/**
+	 * @throws NotFoundException
+	 */
+	private function findOwnedSession(string $userId, int $sessionId): Session {
+		try {
+			$session = $this->sessionMapper->find($sessionId);
+		} catch (DoesNotExistException $e) {
+			throw new NotFoundException('Session introuvable', 0, $e);
+		}
+		if ($session->getUserId() !== $userId) {
+			throw new NotFoundException('Session introuvable');
+		}
+		return $session;
+	}
+
+	/**
+	 * @param Progress[] $rows
+	 * @return array<int, Progress>
+	 */
+	private function indexProgress(array $rows): array {
+		$map = [];
+		foreach ($rows as $progress) {
+			$map[(int)$progress->getWordId()] = $progress;
+		}
+		return $map;
+	}
+
+	private function parseInt(mixed $value): ?int {
+		if (is_int($value)) {
+			return $value;
+		}
+		if (is_string($value) && preg_match('/^-?\d+$/', trim($value)) === 1) {
+			return (int)trim($value);
+		}
+		return null;
+	}
+
+	private function now(): DateTime {
+		return new DateTime('now', new DateTimeZone('UTC'));
+	}
+}
