@@ -1,24 +1,25 @@
 # Handoff courant — glossarium
 
-## 2027-01-01 — cadrage v1 et lancement de l'étape 1
+## 2027-01-01 — étape 1 livrée, étape 2 lancée
 
 - **Contexte** : fils de Lucas en 8H (Valais), manuel MORE! Language Book 8e
   (Cambridge). Produit visé : « Babbel/Duolingo pour enfant » — leçons,
   exercices, rappels réguliers des mots passés (répétition espacée). Anglais
   d'abord, allemand plus tard (paires de langues dans le modèle).
-- **Décision** : développement propre (pas de fork Recall — UI sans français,
-  pas de leçon séquencée, code d'un mois).
-- **Cadrage v1** : `06-decisions/2027-01-01-cadrage-v1.md` (statut proposé) —
-  6 tables `glossarium_*`, Leitner 5 boîtes (1/3/7/16/35 j), session 15
-  questions (10 dus + 8 nouveaux), QCM EN→FR + saisie FR→EN, partage du carnet
-  au compte du fils, 5 étapes.
+- **Décisions Lucas** : compte du fils `toni.salamin` (vérifié sur
+  `nextcloud_home`) ; UI web responsive, app mobile en v2 ; audio dès la v1
+  (bouton Écouter, speechSynthesis).
+- **Cadrage v1** : `06-decisions/2027-01-01-cadrage-v1.md`.
+- **Étape 1 (socle installable) livrée** : commit `34a27f2` — app Nextcloud
+  `glossarium` 0.1.0 (NC 34–35, PHP 8.2+), migration des 6 tables
+  `glossarium_*`, PageController + template, build Vite, PHPUnit 6/26 verts,
+  Vitest 1 vert, lint + typecheck + build verts.
+- **Étape 2 (contenu et partage, back)** : lancée en sous-agent (mappers,
+  services, import, partage, contrôleurs, tests PHPUnit).
 - **Lexique MORE! Unit 1-3** : `99-sensitive/lexique-more-8e-unit1-3.md` —
   hors dépôt (contenu Cambridge) ; retiré de l'historique git avant push.
-- **Étape 1 (socle installable)** : lancée en sous-agent (appinfo, migration 6
-  tables, build Vite, PHPUnit/Vitest).
-- **Questions en attente de Lucas** : compte Nextcloud du fils (existant ou à
-  créer), support d'usage (ordinateur/tablette/téléphone), audio dès la v1 ou
-  v1.1, photos des unités suivantes du manuel.
+- **En attente de Lucas** : photos des unités suivantes du manuel ; dépôt
+  GitHub `cluf29/glossarium` à créer (token à autoriser) au moment de publier.
 
 ### Handoffs précédents
 

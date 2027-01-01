@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Relire l'étape 1 (socle installable) livrée par le sous-agent, commiter, puis lancer l'étape 2 (contenu et partage)"
+prochaine_action: "Relire l'étape 2 (contenu et partage, back) livrée par le sous-agent, commiter, puis enchaîner l'étape 3 (moteur SRS)"
 maj: 2027-01-01
 session:
 ---
@@ -45,6 +45,10 @@ id app Nextcloud `glossarium`.
   modèle 6 tables, Leitner 5 boîtes (1/3/7/16/35 j), session 15 questions
   (10 dus + 8 nouveaux), QCM EN→FR + saisie FR→EN, partage du carnet au fils,
   5 étapes.
+- Avancement : **étape 1 (socle installable) livrée** le 2027-01-01 (commit
+  `34a27f2`) — app Nextcloud `glossarium` 0.1.0, migration 6 tables, build
+  Vite, PHPUnit 6 tests / Vitest 1 test verts. Étape 2 (contenu et partage)
+  en cours.
 
 ## Références
 
