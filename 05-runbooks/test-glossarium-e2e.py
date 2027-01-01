@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E2E acceptance test for Glossarium 0.1.0 on nextcloud_home.
+"""E2E acceptance test for Glossarium on nextcloud_home (incl. 1.2.0 dictation).
 
 Usage:
   python3 05-runbooks/glossarium-test-users.py create
@@ -10,7 +10,11 @@ Usage:
 
 Reads the throwaway credentials from /tmp/opencode/glossarium_test_env.json
 (or from GA_USER/GA_PASS/GB_USER/GB_PASS in the environment). A = owner,
-B = sharee. The optional read-only check of the real notebook uses
+B = sharee. Section 9 climbs a throwaway lesson's words to box 3 through real
+daily sessions and checks the 1.2.0 dictation alternation; between those
+sessions it pushes the throwaway rows' due_date into the past via ansible
+(pi-vth-docker / mariadb) because a box needs several days otherwise. The
+optional read-only check of the real notebook uses
 GLOSSARIUM_REAL_USER/GLOSSARIUM_REAL_PASS (or REAL_USER/REAL_PASS from the
 env file, default lucas.salamin); it only performs GET requests. Prints
 PASS/FAIL lines and HTTP statuses; exits 1 on any failure.
@@ -18,6 +22,8 @@ PASS/FAIL lines and HTTP statuses; exits 1 on any failure.
 import base64
 import json
 import os
+import shlex
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
@@ -26,6 +32,8 @@ import urllib.request
 BASE = os.environ.get("BASE_URL", "https://nextcloud.my-vth.ch").rstrip("/")
 API_PREFIX = "/index.php/apps/glossarium/api/v1"
 ENV_FILE = "/tmp/opencode/glossarium_test_env.json"
+ANSIBLE_CWD = "/home/lus/lus-ops/infra/ansible/home-lab"
+DB_CONTAINER = "nextcloud_home-db-1"
 
 if "GA_USER" not in os.environ and os.path.exists(ENV_FILE):
     with open(ENV_FILE) as _f:
@@ -107,11 +115,27 @@ class Api:
 
 
 def question_is_safe(question):
-    """The question payload must expose no answer/expected/correct marker."""
+    """The question payload must expose no answer/expected/correct marker.
+
+    A `dictation` question deliberately carries `spokenText` (the word read
+    aloud by the UI, never displayed); every other exercise must not.
+    """
     if not isinstance(question, dict):
         return False
     allowed = {"wordId", "exercise", "direction", "prompt", "options", "index", "total"}
+    if question.get("exercise") == "dictation":
+        spoken = question.get("spokenText")
+        if not isinstance(spoken, str) or spoken.strip() == "":
+            return False
+        allowed.add("spokenText")
+    elif "spokenText" in question:
+        return False
     if not set(question).issubset(allowed):
+        return False
+    if question.get("exercise") == "qcm":
+        if not question.get("options"):
+            return False
+    elif "options" in question:
         return False
     for option in question.get("options", []) or []:
         if not isinstance(option, dict) or not set(option).issubset({"wordId", "text"}):
@@ -144,13 +168,18 @@ def wrong_answer(question, words_by_id):
     return "reponse-fausse-e2e", word["sourceText"]
 
 
-def finish_session(api, session_id, question, words_by_id, correct=True, max_steps=40):
-    """Answer every question of a session; return (last response, finished, graded)."""
+def finish_session(api, session_id, question, words_by_id, correct=True, max_steps=40, questions=None):
+    """Answer every question of a session; return (last response, finished, graded).
+
+    When `questions` is a list, every question payload served is appended to it.
+    """
     last = None
     finished = False
     graded = True
     steps = 0
     while question is not None and steps < max_steps:
+        if questions is not None:
+            questions.append(question)
         if correct:
             answer, expected = correct_answer(question, words_by_id)
         else:
@@ -170,6 +199,37 @@ def finish_session(api, session_id, question, words_by_id, correct=True, max_ste
         if question is None:
             finished = True
     return last, finished, graded
+
+
+def set_words_due(word_ids, due_date="2020-01-01"):
+    """Test-only time travel: push throwaway words' due date into the past.
+
+    A daily session only re-tests a word once its SRS due date is reached
+    (box 1 -> +1 day, box 2 -> +3 days), so climbing to box 3 inside a single
+    E2E run requires making the words due again between two daily sessions.
+    Only rows of the throwaway test accounts for these exact word ids are
+    touched. Returns True on ansible success.
+    """
+    ids = ",".join(str(int(word_id)) for word_id in word_ids)
+    if not ids or not due_date.replace("-", "").isdigit():
+        return False
+    sql = (
+        f"UPDATE oc_glossarium_progress SET due_date = '{due_date}' "
+        f"WHERE word_id IN ({ids}) AND user_id LIKE 'glossarium-test%';"
+    )
+    inner = f'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" -e "{sql}"'
+    command = f"docker exec {DB_CONTAINER} sh -c {shlex.quote(inner)}"
+    try:
+        result = subprocess.run(
+            ["ansible", "pi-vth-docker", "-m", "shell", "-a", command],
+            cwd=ANSIBLE_CWD,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
 
 
 def progress_lessons(api):
@@ -992,7 +1052,380 @@ def main():
         (st, sess),
     )
 
-    # --- 9. read-only check of the real notebook ---
+    # --- 9. dictation in the daily session (1.2.0): box 3 production ---
+    st, data = a.request("DELETE", "/shares/" + urllib.parse.quote(GB_USER))
+    check("A DELETE share to B before dictation scenario -> 204", st == 204, (st, data))
+    st, data = b.request("GET", "/lessons")
+    check(
+        "B GET /lessons after share revoke -> 200 []",
+        st == 200 and data == [],
+        (st, data),
+    )
+
+    st, data = b.request("POST", "/lessons", {
+        "title": "Dictée E2E — production",
+        "sourceLang": "en",
+        "targetLang": "fr",
+        "sortOrder": 1,
+    })
+    dict_lesson_ok = st == 201 and isinstance(data, dict) and data.get("id") is not None
+    check("B POST /lessons dictation lesson -> 201", dict_lesson_ok, (st, data))
+    if not dict_lesson_ok:
+        raise SystemExit("cannot continue without dictation lesson")
+    dict_lesson_id = int(data["id"])
+
+    dict_tsv = (
+        "EN\tFR\n"
+        "chair\tla chaise\n"
+        "table\tla table\n"
+        "window\tla fenêtre\n"
+        "garden\tle jardin\n"
+        "good morning\tbonjour\n"
+    )
+    st, data = b.request("POST", f"/lessons/{dict_lesson_id}/import", {"text": dict_tsv})
+    check(
+        "B POST import dictation words -> imported 5 (4 single + 1 phrase)",
+        st == 200
+        and isinstance(data, dict)
+        and data.get("imported") == 5
+        and len(data.get("skipped") or []) == 1,
+        (st, data),
+    )
+
+    st, detail = b.request("GET", f"/lessons/{dict_lesson_id}")
+    dict_words = detail.get("words", []) if isinstance(detail, dict) else []
+    dict_words_by_id = {int(w["id"]): w for w in dict_words}
+    check(
+        "B GET dictation lesson -> 5 words unseen box 0",
+        st == 200
+        and len(dict_words_by_id) == 5
+        and all(w.get("seen") is False and int(w.get("box") or 0) == 0 for w in dict_words),
+        (st, detail),
+    )
+    if len(dict_words_by_id) != 5:
+        raise SystemExit("cannot continue without 5 dictation words")
+
+    def word_boxes():
+        st_b, detail_b = b.request("GET", f"/lessons/{dict_lesson_id}")
+        words_b = detail_b.get("words", []) if isinstance(detail_b, dict) else []
+        return st_b, {int(w["id"]): int(w.get("box") or 0) for w in words_b}
+
+    # Session 1: never-seen words (box 0) -> QCM EN->FR -> box 1.
+    st, sess = b.request("POST", "/sessions")
+    q = sess.get("question") if isinstance(sess, dict) else None
+    started = (
+        st == 200
+        and isinstance(sess, dict)
+        and sess.get("sessionId") is not None
+        and isinstance(q, dict)
+        and int(q.get("wordId")) in dict_words_by_id
+        and q.get("total") == 5
+    )
+    check("B dictation lesson daily session 1 -> 5 new words", started, (st, sess))
+    seen1 = []
+    if started:
+        last1, done1, graded1 = finish_session(
+            b, int(sess["sessionId"]), q, dict_words_by_id, questions=seen1
+        )
+    else:
+        last1, done1, graded1 = None, False, False
+    check(
+        "B session 1 (new, box 0) -> all QCM EN->FR, all correct, box 1",
+        started
+        and done1
+        and graded1
+        and len(seen1) == 5
+        and all(
+            q1.get("exercise") == "qcm"
+            and q1.get("direction") == "en_fr"
+            and len(q1.get("options") or []) == 4
+            and question_is_safe(q1)
+            for q1 in seen1
+        ),
+        seen1,
+    )
+    st_b, boxes_after1 = word_boxes()
+    check(
+        "B after session 1 -> all words box 1",
+        st_b == 200 and all(boxes_after1.get(wid) == 1 for wid in dict_words_by_id),
+        (st_b, boxes_after1),
+    )
+
+    # Sessions 2 (box 1) and 3 (box 2): QCM unchanged, boxes climb to 3.
+    # Between sessions the due date of the throwaway words is pushed into the
+    # past (see set_words_due) so the same day can play the next daily session.
+    for step_no, box_before in ((2, 1), (3, 2)):
+        check(
+            f"DB time-travel before daily session {step_no} (box {box_before} due again)",
+            set_words_due(list(dict_words_by_id)),
+            "set_words_due (ansible/mariadb) failed",
+        )
+        st, sess = b.request("POST", "/sessions")
+        q = sess.get("question") if isinstance(sess, dict) else None
+        started = (
+            st == 200
+            and isinstance(sess, dict)
+            and sess.get("sessionId") is not None
+            and isinstance(q, dict)
+            and int(q.get("wordId")) in dict_words_by_id
+            and q.get("total") == 5
+        )
+        seen = []
+        if started:
+            last, done, graded = finish_session(
+                b, int(sess["sessionId"]), q, dict_words_by_id, questions=seen
+            )
+        else:
+            last, done, graded = None, False, False
+        st_b, boxes_after = word_boxes()
+        check(
+            f"B session {step_no} (box {box_before}) -> all QCM EN->FR, all correct, box -> {box_before + 1}",
+            started
+            and done
+            and graded
+            and len(seen) == 5
+            and all(
+                q2.get("exercise") == "qcm"
+                and q2.get("direction") == "en_fr"
+                and question_is_safe(q2)
+                for q2 in seen
+            )
+            and st_b == 200
+            and all(boxes_after.get(wid) == box_before + 1 for wid in dict_words_by_id),
+            (seen, st_b, boxes_after),
+        )
+
+    # Session 4: box 3 production. Eligible single words alternate dictation
+    # ((wordId + box) % 2 === 0) and FR->EN typing; the phrase stays QCM.
+    def box3_expected_exercise(word):
+        source = str(word.get("sourceText") or "").strip()
+        is_phrase = any(char.isspace() for char in source)
+        if is_phrase:
+            return "qcm"
+        eligible = (
+            len(source) >= 2
+            and not any(char in source for char in "/;(),")
+            and any(char.isalpha() for char in source)
+        )
+        if eligible and (int(word["id"]) + 3) % 2 == 0:
+            return "dictation"
+        return "typing"
+
+    check(
+        "DB time-travel before daily session 4 (box 3 due again)",
+        set_words_due(list(dict_words_by_id)),
+        "set_words_due (ansible/mariadb) failed",
+    )
+    st, sess = b.request("POST", "/sessions")
+    q3 = sess.get("question") if isinstance(sess, dict) else None
+    started4 = (
+        st == 200
+        and isinstance(sess, dict)
+        and sess.get("sessionId") is not None
+        and isinstance(q3, dict)
+        and int(q3.get("wordId")) in dict_words_by_id
+        and q3.get("total") == 5
+    )
+    check("B dictation lesson daily session 4 (box 3) starts", started4, (st, sess))
+    seen4 = []
+    answers4 = []
+    last4 = None
+    session4_ok = started4
+    if started4:
+        session_id4 = int(sess["sessionId"])
+        question = q3
+        steps = 0
+        while question is not None and steps < 20:
+            seen4.append(question)
+            word = dict_words_by_id[int(question["wordId"])]
+            if question.get("exercise") == "qcm":
+                answer = None
+                for option in question.get("options") or []:
+                    if option.get("text") == word["targetText"]:
+                        answer = int(option["wordId"])
+                        break
+                expected_text = word["targetText"]
+            elif question.get("exercise") == "dictation":
+                # The English word is accepted despite case/spacing noise.
+                answer = "  " + word["sourceText"].upper() + " "
+                expected_text = word["sourceText"]
+            else:
+                answer = word["sourceText"]
+                expected_text = word["sourceText"]
+            st_a, res_a = b.request("POST", f"/sessions/{session_id4}/answers", {
+                "wordId": question["wordId"],
+                "answer": answer,
+            })
+            answers4.append((
+                question.get("exercise"),
+                st_a,
+                res_a.get("correct") if isinstance(res_a, dict) else None,
+                res_a.get("expected") if isinstance(res_a, dict) else None,
+            ))
+            if (
+                st_a != 200
+                or not isinstance(res_a, dict)
+                or res_a.get("correct") is not True
+                or res_a.get("expected") != expected_text
+            ):
+                session4_ok = False
+            last4 = res_a
+            question = res_a.get("next") if isinstance(res_a, dict) else None
+            steps += 1
+        session4_ok = session4_ok and question is None and len(seen4) == 5
+    by_word4 = {int(q4["wordId"]): q4 for q4 in seen4}
+    check(
+        "B box 3 session -> deterministic exercise per word (dictation/typing/QCM), safe payloads",
+        started4
+        and len(seen4) == 5
+        and all(question_is_safe(q4) for q4 in seen4)
+        and all(
+            by_word4.get(wid, {}).get("exercise") == box3_expected_exercise(word)
+            and by_word4.get(wid, {}).get("direction")
+            == ("en_fr" if box3_expected_exercise(word) == "qcm" else "fr_en")
+            and by_word4.get(wid, {}).get("prompt")
+            == (
+                word["sourceText"]
+                if box3_expected_exercise(word) == "qcm"
+                else word["targetText"]
+            )
+            for wid, word in dict_words_by_id.items()
+        ),
+        seen4,
+    )
+    dict_questions4 = [q4 for q4 in seen4 if q4.get("exercise") == "dictation"]
+    check(
+        "B box 3 session -> at least one dictation: FR prompt, spokenText EN, no options",
+        len(dict_questions4) >= 1
+        and all(
+            q4.get("direction") == "fr_en"
+            and q4.get("prompt") == dict_words_by_id[int(q4["wordId"])]["targetText"]
+            and q4.get("spokenText") == dict_words_by_id[int(q4["wordId"])]["sourceText"]
+            and "options" not in q4
+            for q4 in dict_questions4
+        ),
+        dict_questions4,
+    )
+    typing4 = [q4 for q4 in seen4 if q4.get("exercise") == "typing"]
+    check(
+        "B box 3 session -> at least one typing FR->EN, no spokenText, no options",
+        len(typing4) >= 1
+        and all("spokenText" not in q4 and "options" not in q4 for q4 in typing4),
+        typing4,
+    )
+    phrase_ids = [
+        wid for wid, word in dict_words_by_id.items()
+        if any(char.isspace() for char in str(word["sourceText"]).strip())
+    ]
+    phrase_q = by_word4.get(phrase_ids[0]) if phrase_ids else None
+    check(
+        "B box 3 session -> phrase stays QCM EN->FR (4 options, no spokenText)",
+        len(phrase_ids) == 1
+        and isinstance(phrase_q, dict)
+        and phrase_q.get("exercise") == "qcm"
+        and phrase_q.get("direction") == "en_fr"
+        and phrase_q.get("prompt") == dict_words_by_id[phrase_ids[0]]["sourceText"]
+        and len(phrase_q.get("options") or []) == 4
+        and "spokenText" not in phrase_q,
+        phrase_q,
+    )
+    check(
+        "B box 3 answers (dictation EN word with case/spacing variant, typing, QCM) accepted",
+        started4
+        and len(answers4) == 5
+        and all(
+            st_a == 200 and ok_a is True and exp_a is not None
+            for _, st_a, ok_a, exp_a in answers4
+        )
+        and any(ex == "dictation" for ex, _, _, _ in answers4),
+        answers4,
+    )
+    summary4 = last4.get("summary") if isinstance(last4, dict) else None
+    check(
+        "B box 3 session ends with summary total 5, firstTryCorrect 5",
+        session4_ok
+        and isinstance(last4, dict)
+        and last4.get("next") is None
+        and isinstance(summary4, dict)
+        and summary4.get("total") == 5
+        and summary4.get("firstTryCorrect") == 5,
+        last4,
+    )
+    st_b, boxes_after4 = word_boxes() if started4 else (None, {})
+    check(
+        "B after box 3 session -> all words box 4 (dictation graded like typing)",
+        st_b == 200 and all(boxes_after4.get(wid) == 4 for wid in dict_words_by_id),
+        (st_b, boxes_after4),
+    )
+
+    # Exam unchanged: writing-only on the whole lesson (dictation for eligible
+    # single words, typing for the phrase, never QCM), boxes untouched.
+    st, exam = b.request("POST", f"/lessons/{dict_lesson_id}/exam")
+    exam_q = exam.get("question") if isinstance(exam, dict) else None
+    exam_meta = exam.get("exam") if isinstance(exam, dict) else None
+    exam_started = (
+        st == 200
+        and isinstance(exam, dict)
+        and exam.get("sessionId") is not None
+        and exam.get("lessonId") == dict_lesson_id
+        and isinstance(exam_q, dict)
+        and int(exam_q.get("wordId")) in dict_words_by_id
+    )
+    check(
+        "B POST exam dictation lesson -> 200 exam session (total 5, required 4)",
+        exam_started
+        and isinstance(exam_meta, dict)
+        and exam_meta.get("total") == 5
+        and exam_meta.get("required") == 4,
+        (st, exam),
+    )
+    exam_questions = []
+    if exam_started:
+        last_exam, done_exam, graded_exam = finish_session(
+            b, int(exam["sessionId"]), exam_q, dict_words_by_id, questions=exam_questions
+        )
+    else:
+        last_exam, done_exam, graded_exam = None, False, False
+    exam_by_word = {int(qe["wordId"]): qe for qe in exam_questions}
+    exam_series_ok = (
+        exam_started
+        and len(exam_questions) == 5
+        and all(question_is_safe(qe) for qe in exam_questions)
+        and all(
+            exam_by_word.get(wid, {}).get("exercise")
+            == (
+                "typing"
+                if any(char.isspace() for char in str(word["sourceText"]).strip())
+                else "dictation"
+            )
+            and exam_by_word.get(wid, {}).get("direction") == "fr_en"
+            and exam_by_word.get(wid, {}).get("prompt") == word["targetText"]
+            for wid, word in dict_words_by_id.items()
+        )
+    )
+    check(
+        "B exam questions -> writing only (no QCM): dictation singles, typing phrase",
+        exam_series_ok,
+        exam_questions,
+    )
+    st_b, boxes_after_exam = word_boxes() if exam_started else (None, {})
+    summary_exam = last_exam.get("summary") if isinstance(last_exam, dict) else None
+    exam_summary = summary_exam.get("exam") if isinstance(summary_exam, dict) else None
+    check(
+        "B exam all correct -> passed=true, firstTryCorrect=5, boxes unchanged (4)",
+        done_exam
+        and graded_exam
+        and isinstance(summary_exam, dict)
+        and summary_exam.get("total") == 5
+        and summary_exam.get("firstTryCorrect") == 5
+        and isinstance(exam_summary, dict)
+        and exam_summary.get("passed") is True
+        and st_b == 200
+        and all(boxes_after_exam.get(wid) == 4 for wid in dict_words_by_id),
+        (last_exam, st_b, boxes_after_exam),
+    )
+
+    # --- 10. read-only check of the real notebook ---
     if REAL_PASS:
         real = Api(REAL_USER, REAL_PASS)
         st, lessons = real.request("GET", "/lessons")
