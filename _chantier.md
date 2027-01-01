@@ -90,6 +90,9 @@ id app Nextcloud `glossarium`.
 - **Automation mensuelle** : audit sécurité le 1er du mois 09:00
   (`aut_2d2767e7a001syscnyPm7xGL9t`, sous-agent, même cadre que Vinarium) →
   `notes/audit-securite-<AAAA-MM>.md`.
+- **Audit sécurité v1.0.0 (2027-01-01)** : code — 1 constat moyen
+  (`AnswerGrader::expandParentheses` 2^N, correction en cours), 8 faibles
+  notés ; pas de critique/élevé ; dépendances et secrets en cours.
 
 ## Références
 
