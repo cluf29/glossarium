@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Faire tester glossarium 0.1.0 à Lucas/toni sur nextcloud_home ; ajouter les unités suivantes du manuel (photos)"
+prochaine_action: "v2 Android : cadrage dans ~/projets/glossarium-mobile (lancé) ; unités suivantes du manuel quand photos"
 maj: 2027-01-01
 session:
 ---
