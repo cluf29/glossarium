@@ -4,7 +4,7 @@ type: task
 projet: glossarium
 created: 2027-01-01
 effort: L
-status: current
+status: resolved
 ---
 
 # Verrou d'examen : réussir une leçon pour continuer (v1.1)
@@ -45,4 +45,7 @@ de relaisser faire les unités ratées ».
       (`d7420c9`, 143 tests).
 - [x] Version serveur 1.1.0 (`f03d63f`), CHANGELOG, déploiement
       `nextcloud_home`, release GitHub `v1.1.0` + APK Android `v1.1.0`.
-- [ ] Recette E2E du parcours verrouillé (en cours).
+- [x] Recette E2E du parcours verrouillé sur `nextcloud_home` :
+      `05-runbooks/test-glossarium-e2e.py` étendu (verrou, 400 examen
+      verrouillé, réussite → L2 déverrouillée, échec → reset, revue →
+      re-déverrouillé mais `canRetry=false`), **71 PASS / 0 FAIL**.

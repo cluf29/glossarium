@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Recette E2E du verrou d'examen (tâche current/0001) puis test par Lucas de la v1.1.0"
+prochaine_action: "Faire tester la v1.1.0 (verrou d'examen) par Lucas ; retours d'usage"
 maj: 2027-01-01
 session:
 ---
@@ -104,7 +104,8 @@ id app Nextcloud `glossarium`.
   (403 tests PHPUnit, 96 Vitest), déployé sur `nextcloud_home`, release
   `v1.1.0` + tarball ; Android 1.1.0 (`d7420c9`, 143 tests JVM, versionCode
   4, `glossarium-v1.1.0.apk`). CI GitHub Actions + Dependabot en place
-  (`ab63a62`, run vert sur `public`). Tâche `current/0001`.
+  (`ab63a62`, run vert sur `public`). **Recette E2E : 71 PASS / 0 FAIL** sur
+  `nextcloud_home`. Tâches 0001 et 0002 archivées.
 
 ## Références
 

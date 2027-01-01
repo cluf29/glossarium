@@ -4,7 +4,7 @@ type: task
 projet: glossarium
 created: 2027-01-01
 effort: M
-status: current
+status: resolved
 ---
 
 # CI GitHub Actions + Dependabot pour l'app Nextcloud

@@ -41,8 +41,8 @@ REAL_USER = (
     or "lucas.salamin"
 )
 REAL_PASS = os.environ.get("GLOSSARIUM_REAL_PASS") or os.environ.get("REAL_PASS")
-REAL_EXPECTED_LESSONS = 14
-REAL_EXPECTED_WORDS = 143
+REAL_EXPECTED_LESSONS = 24
+REAL_EXPECTED_WORDS = 251
 
 passed = 0
 failures = []
@@ -127,9 +127,60 @@ def correct_answer(question, words_by_id):
             if option.get("text") == word["targetText"]:
                 return int(option["wordId"]), word["targetText"]
         raise RuntimeError(f"no option matches targetText for {question.get('wordId')}")
-    if question.get("exercise") == "typing":
+    if question.get("exercise") in ("typing", "dictation"):
         return word["sourceText"], word["sourceText"]
     raise RuntimeError(f"unknown exercise {question.get('exercise')!r}")
+
+
+def wrong_answer(question, words_by_id):
+    """Derive a wrong answer and the expected text for any question."""
+    word = words_by_id[int(question["wordId"])]
+    if question.get("exercise") == "qcm":
+        options = [
+            opt for opt in (question.get("options") or [])
+            if int(opt.get("wordId")) != int(question["wordId"])
+        ]
+        return int(options[0]["wordId"]), word["targetText"]
+    return "reponse-fausse-e2e", word["sourceText"]
+
+
+def finish_session(api, session_id, question, words_by_id, correct=True, max_steps=40):
+    """Answer every question of a session; return (last response, finished, graded)."""
+    last = None
+    finished = False
+    graded = True
+    steps = 0
+    while question is not None and steps < max_steps:
+        if correct:
+            answer, expected = correct_answer(question, words_by_id)
+        else:
+            answer, expected = wrong_answer(question, words_by_id)
+        st, res = api.request("POST", f"/sessions/{session_id}/answers", {
+            "wordId": question["wordId"],
+            "answer": answer,
+        })
+        if st != 200 or not isinstance(res, dict):
+            last = res
+            break
+        if res.get("correct") is not correct or res.get("expected") != expected:
+            graded = False
+        last = res
+        question = res.get("next")
+        steps += 1
+        if question is None:
+            finished = True
+    return last, finished, graded
+
+
+def progress_lessons(api):
+    st, prog = api.request("GET", "/progress")
+    lessons = prog.get("lessons", []) if isinstance(prog, dict) else []
+    by_id = {
+        int(entry["lessonId"]): entry
+        for entry in lessons
+        if isinstance(entry, dict) and entry.get("lessonId") is not None
+    }
+    return st, prog, by_id
 
 
 def main():
@@ -575,14 +626,380 @@ def main():
         check("A GET B's session -> 404", False, "blocked: no session")
         check("A answer B's session -> 404", False, "blocked: no session")
 
-    # --- 8. read-only check of the real notebook ---
+    # --- 8. exam lock path on A: L1 -> L2 -> L3, same pair en>fr ---
+    st, data = a.request("DELETE", f"/lessons/{lesson_id}")
+    check("A DELETE E2E lesson before exam lock scenario -> 204", st == 204, (st, data))
+
+    lock_specs = [
+        ("Verrou E2E — L1", 1, "EN\tFR\ncat\tle chat\ndog\tle chien\n"),
+        ("Verrou E2E — L2", 2, "EN\tFR\nsun\tle soleil\nmoon\tla lune\n"),
+        ("Verrou E2E — L3", 3, "EN\tFR\ntree\tl'arbre\nflower\tla fleur\n"),
+    ]
+    lock_ids = []
+    lock_words = {}
+    lock_words_by_lesson = {}
+    lock_created = True
+    for title, sort_order, words_tsv in lock_specs:
+        st, data = a.request("POST", "/lessons", {
+            "title": title,
+            "sourceLang": "en",
+            "targetLang": "fr",
+            "sortOrder": sort_order,
+        })
+        if not (st == 201 and isinstance(data, dict) and data.get("id") is not None):
+            lock_created = False
+            break
+        new_lesson_id = int(data["id"])
+        st, data = a.request("POST", f"/lessons/{new_lesson_id}/import", {"text": words_tsv})
+        if not (st == 200 and isinstance(data, dict) and data.get("imported") == 2):
+            lock_created = False
+            break
+        st, detail = a.request("GET", f"/lessons/{new_lesson_id}")
+        words = detail.get("words", []) if isinstance(detail, dict) else []
+        if st != 200 or len(words) != 2:
+            lock_created = False
+            break
+        lock_ids.append(new_lesson_id)
+        lock_words_by_lesson[new_lesson_id] = {int(w["id"]): w for w in words}
+        for word in words:
+            lock_words[int(word["id"])] = word
+    check(
+        "A creates lock lessons L1/L2/L3 (2 words each, en>fr)",
+        lock_created and len(lock_ids) == 3 and len(lock_words) == 6,
+        (lock_created, lock_ids, len(lock_words)),
+    )
+    if not lock_created or len(lock_ids) != 3:
+        raise SystemExit("cannot continue without exam lock lessons")
+    l1_id, l2_id, l3_id = lock_ids
+    l1_words = lock_words_by_lesson[l1_id]
+    l2_words = lock_words_by_lesson[l2_id]
+
+    st, prog, by_id = progress_lessons(a)
+    l1_exam = by_id.get(l1_id, {}).get("exam") or {}
+    l2_exam = by_id.get(l2_id, {}).get("exam") or {}
+    l3_exam = by_id.get(l3_id, {}).get("exam") or {}
+    check(
+        "A /progress initial lock: L1 unlocked=false, L2/L3 locked=true",
+        st == 200
+        and l1_exam.get("unlocked") is False
+        and l1_exam.get("locked") is False
+        and l2_exam.get("locked") is True
+        and l3_exam.get("locked") is True,
+        (st, l1_exam, l2_exam, l3_exam),
+    )
+
+    st, data = a.request("POST", f"/lessons/{l2_id}/exam")
+    check(
+        "A POST exam L2 while locked -> 400 previous exam message",
+        st == 400
+        and isinstance(data, dict)
+        and "Réussis d'abord l'examen de la leçon précédente" in str(data.get("error", "")),
+        (st, data),
+    )
+    st, data = a.request("POST", f"/lessons/{l3_id}/exam")
+    check("A POST exam L3 while locked -> 400", st == 400, (st, data))
+
+    st, sess = a.request("POST", "/sessions")
+    first_q = sess.get("question") if isinstance(sess, dict) else None
+    sess_ok = (
+        st == 200
+        and isinstance(sess, dict)
+        and sess.get("sessionId") is not None
+        and isinstance(first_q, dict)
+        and int(first_q.get("wordId")) in l1_words
+        and first_q.get("index") == 1
+        and first_q.get("total") == 2
+    )
+    check("A daily session discovers only L1 (2 new words)", sess_ok, (st, sess))
+    if sess_ok:
+        last, done, graded = finish_session(a, int(sess["sessionId"]), first_q, lock_words)
+        summary = last.get("summary") if isinstance(last, dict) else None
+        check(
+            "A discovers L1 words correctly -> summary total 2, firstTryCorrect 2",
+            done and graded
+            and isinstance(last, dict) and last.get("next") is None
+            and isinstance(summary, dict)
+            and summary.get("total") == 2
+            and summary.get("firstTryCorrect") == 2,
+            last,
+        )
+    else:
+        check("A discovers L1 words correctly -> summary total 2, firstTryCorrect 2", False, (st, sess))
+
+    st, prog, by_id = progress_lessons(a)
+    l1 = by_id.get(l1_id, {})
+    l1_exam = l1.get("exam") or {}
+    l2_exam = by_id.get(l2_id, {}).get("exam") or {}
+    l3_exam = by_id.get(l3_id, {}).get("exam") or {}
+    check(
+        "A /progress after L1 discovery: L1 unlocked=true, L2/L3 locked=true",
+        st == 200
+        and l1.get("seen") == 2
+        and l1_exam.get("unlocked") is True
+        and l1_exam.get("locked") is False
+        and l2_exam.get("locked") is True
+        and l3_exam.get("locked") is True,
+        (st, l1, l2_exam, l3_exam),
+    )
+
+    st, exam = a.request("POST", f"/lessons/{l1_id}/exam")
+    exam_q = exam.get("question") if isinstance(exam, dict) else None
+    exam_ok = (
+        st == 200
+        and isinstance(exam, dict)
+        and exam.get("sessionId") is not None
+        and exam.get("lessonId") == l1_id
+        and isinstance(exam.get("exam"), dict)
+        and exam["exam"].get("total") == 2
+        and exam["exam"].get("required") == 2
+        and isinstance(exam_q, dict)
+        and int(exam_q.get("wordId")) in l1_words
+    )
+    check("A POST exam L1 -> 200 exam session (total 2, required 2)", exam_ok, (st, exam))
+    if exam_ok:
+        last, done, graded = finish_session(a, int(exam["sessionId"]), exam_q, lock_words)
+        summary = last.get("summary") if isinstance(last, dict) else None
+        exam_summary = summary.get("exam") if isinstance(summary, dict) else None
+        check(
+            "A exam L1 all correct -> passed=true, firstTryCorrect=2",
+            done and graded
+            and isinstance(last, dict) and last.get("next") is None
+            and isinstance(summary, dict)
+            and summary.get("total") == 2
+            and summary.get("firstTryCorrect") == 2
+            and isinstance(exam_summary, dict)
+            and exam_summary.get("passed") is True,
+            last,
+        )
+    else:
+        check("A exam L1 all correct -> passed=true, firstTryCorrect=2", False, (st, exam))
+
+    st, prog, by_id = progress_lessons(a)
+    l1_exam = by_id.get(l1_id, {}).get("exam") or {}
+    l2_exam = by_id.get(l2_id, {}).get("exam") or {}
+    l3_exam = by_id.get(l3_id, {}).get("exam") or {}
+    check(
+        "A /progress after L1 pass: L1 validated, L2 locked=false, L3 locked=true",
+        st == 200
+        and l1_exam.get("validated") is True
+        and l1_exam.get("attempts") == 1
+        and l2_exam.get("locked") is False
+        and l3_exam.get("locked") is True,
+        (st, l1_exam, l2_exam, l3_exam),
+    )
+
+    st, home = a.request("GET", "/home")
+    current = home.get("currentLesson") if isinstance(home, dict) else None
+    check(
+        "A GET /home after L1 pass -> currentLesson=L2 (seen 0/2), gate=null",
+        st == 200
+        and isinstance(home, dict)
+        and isinstance(current, dict)
+        and int(current.get("id")) == l2_id
+        and current.get("seen") == 0
+        and current.get("total") == 2
+        and home.get("gate") is None,
+        (st, home),
+    )
+
+    st, sess = a.request("POST", "/sessions")
+    first_q = sess.get("question") if isinstance(sess, dict) else None
+    sess_ok = (
+        st == 200
+        and isinstance(sess, dict)
+        and sess.get("sessionId") is not None
+        and isinstance(first_q, dict)
+        and int(first_q.get("wordId")) in l2_words
+        and first_q.get("total") == 2
+    )
+    check("A daily session discovers L2 (2 new words)", sess_ok, (st, sess))
+    if sess_ok:
+        last, done, graded = finish_session(a, int(sess["sessionId"]), first_q, lock_words)
+        summary = last.get("summary") if isinstance(last, dict) else None
+        check(
+            "A discovers L2 words correctly -> summary total 2, firstTryCorrect 2",
+            done and graded
+            and isinstance(last, dict) and last.get("next") is None
+            and isinstance(summary, dict)
+            and summary.get("total") == 2
+            and summary.get("firstTryCorrect") == 2,
+            last,
+        )
+    else:
+        check("A discovers L2 words correctly -> summary total 2, firstTryCorrect 2", False, (st, sess))
+
+    st, prog, by_id = progress_lessons(a)
+    l2 = by_id.get(l2_id, {})
+    l2_exam = l2.get("exam") or {}
+    check(
+        "A /progress after L2 discovery: L2 seen=2 unlocked=true canRetry=true",
+        st == 200
+        and l2.get("seen") == 2
+        and l2_exam.get("unlocked") is True
+        and l2_exam.get("canRetry") is True,
+        (st, l2),
+    )
+
+    st, exam = a.request("POST", f"/lessons/{l2_id}/exam")
+    exam_q = exam.get("question") if isinstance(exam, dict) else None
+    exam_ok = (
+        st == 200
+        and isinstance(exam, dict)
+        and exam.get("sessionId") is not None
+        and exam.get("lessonId") == l2_id
+        and isinstance(exam_q, dict)
+    )
+    check("A POST exam L2 -> 200 exam session", exam_ok, (st, exam))
+    if exam_ok:
+        last, done, graded = finish_session(
+            a, int(exam["sessionId"]), exam_q, lock_words, correct=False
+        )
+        summary = last.get("summary") if isinstance(last, dict) else None
+        exam_summary = summary.get("exam") if isinstance(summary, dict) else None
+        check(
+            "A exam L2 all wrong -> passed=false, firstTryCorrect=0",
+            done and graded
+            and isinstance(last, dict) and last.get("next") is None
+            and isinstance(summary, dict)
+            and summary.get("total") == 2
+            and summary.get("firstTryCorrect") == 0
+            and isinstance(exam_summary, dict)
+            and exam_summary.get("passed") is False,
+            last,
+        )
+    else:
+        check("A exam L2 all wrong -> passed=false, firstTryCorrect=0", False, (st, exam))
+
+    st, prog, by_id = progress_lessons(a)
+    l2 = by_id.get(l2_id, {})
+    l2_exam = l2.get("exam") or {}
+    l3_exam = by_id.get(l3_id, {}).get("exam") or {}
+    check(
+        "A /progress after failed L2 exam: reset seen=0 unlocked=false attempts=1 canRetry=false retryFrom=null",
+        st == 200
+        and l2.get("seen") == 0
+        and l2_exam.get("unlocked") is False
+        and l2_exam.get("locked") is False
+        and l2_exam.get("attempts") == 1
+        and l2_exam.get("canRetry") is False
+        and l2_exam.get("retryFrom") is None
+        and l2_exam.get("validated") is False,
+        (st, l2),
+    )
+    check(
+        "A /progress after failed L2 exam: L3 locked=true",
+        st == 200 and l3_exam.get("locked") is True,
+        (st, l3_exam),
+    )
+
+    st, home = a.request("GET", "/home")
+    current = home.get("currentLesson") if isinstance(home, dict) else None
+    check(
+        "A GET /home after failed L2 exam -> currentLesson=L2 (seen 0/2), gate=null",
+        st == 200
+        and isinstance(home, dict)
+        and isinstance(current, dict)
+        and int(current.get("id")) == l2_id
+        and current.get("seen") == 0
+        and current.get("total") == 2
+        and home.get("gate") is None,
+        (st, home),
+    )
+
+    st, sess = a.request("POST", "/sessions")
+    first_q = sess.get("question") if isinstance(sess, dict) else None
+    sess_ok = (
+        st == 200
+        and isinstance(sess, dict)
+        and sess.get("sessionId") is not None
+        and isinstance(first_q, dict)
+        and int(first_q.get("wordId")) in l2_words
+        and first_q.get("total") == 2
+    )
+    check("A daily session re-discovers L2 after failed exam (2 words)", sess_ok, (st, sess))
+    if sess_ok:
+        last, done, graded = finish_session(a, int(sess["sessionId"]), first_q, lock_words)
+        summary = last.get("summary") if isinstance(last, dict) else None
+        check(
+            "A re-discovers L2 words correctly -> summary total 2, firstTryCorrect 2",
+            done and graded
+            and isinstance(last, dict) and last.get("next") is None
+            and isinstance(summary, dict)
+            and summary.get("total") == 2
+            and summary.get("firstTryCorrect") == 2,
+            last,
+        )
+    else:
+        check("A re-discovers L2 words correctly -> summary total 2, firstTryCorrect 2", False, (st, sess))
+
+    st, prog, by_id = progress_lessons(a)
+    l2 = by_id.get(l2_id, {})
+    l2_exam = l2.get("exam") or {}
+    l3_exam = by_id.get(l3_id, {}).get("exam") or {}
+    check(
+        "A /progress after L2 words seen again: unlocked=true, canRetry=false, retryFrom set",
+        st == 200
+        and l2.get("seen") == 2
+        and l2_exam.get("unlocked") is True
+        and l2_exam.get("locked") is False
+        and l2_exam.get("attempts") == 1
+        and l2_exam.get("canRetry") is False
+        and isinstance(l2_exam.get("retryFrom"), str)
+        and l2_exam.get("retryFrom") != "",
+        (st, l2),
+    )
+    check(
+        "A /progress after L2 words seen again: L3 still locked=true",
+        st == 200 and l3_exam.get("locked") is True,
+        (st, l3_exam),
+    )
+
+    st, data = a.request("POST", f"/lessons/{l2_id}/exam")
+    check(
+        "A POST exam L2 same day after failure -> 400 retry tomorrow message",
+        st == 400
+        and isinstance(data, dict)
+        and "déjà passé cet examen aujourd'hui" in str(data.get("error", "")),
+        (st, data),
+    )
+
+    st, home = a.request("GET", "/home")
+    gate = home.get("gate") if isinstance(home, dict) else None
+    check(
+        "A GET /home with gate closed: gate=L2 canRetry=false, daily coherent",
+        st == 200
+        and isinstance(home, dict)
+        and isinstance(gate, dict)
+        and int(gate.get("lessonId")) == l2_id
+        and gate.get("open") is False
+        and gate.get("canRetry") is False
+        and isinstance(gate.get("retryFrom"), str)
+        and gate.get("retryFrom") != ""
+        and home.get("dueToday") == 0
+        and home.get("openSession") is None
+        and home.get("currentLesson") is None
+        and home.get("newAvailable") == 0
+        and home.get("upToDate") is True,
+        (st, home),
+    )
+    st, sess = a.request("POST", "/sessions")
+    check(
+        "A daily session callable when gate closed -> 200 nothing due",
+        st == 200
+        and isinstance(sess, dict)
+        and sess.get("sessionId") is None
+        and sess.get("question") is None,
+        (st, sess),
+    )
+
+    # --- 9. read-only check of the real notebook ---
     if REAL_PASS:
         real = Api(REAL_USER, REAL_PASS)
         st, lessons = real.request("GET", "/lessons")
         real_lessons = lessons if isinstance(lessons, list) else []
         total_words = sum(int(entry.get("wordCount") or 0) for entry in real_lessons)
         check(
-            "real GET /lessons -> 14 lessons, 143 words",
+            "real GET /lessons -> 24 lessons, 251 words",
             st == 200
             and len(real_lessons) == REAL_EXPECTED_LESSONS
             and total_words == REAL_EXPECTED_WORDS,
