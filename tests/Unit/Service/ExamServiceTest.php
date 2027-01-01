@@ -384,6 +384,7 @@ class ExamServiceTest extends TestCase {
 
 		$this->assertSame([
 			'unlocked' => false,
+			'locked' => false,
 			'open' => false,
 			'validated' => false,
 			'validatedAt' => null,
@@ -398,6 +399,7 @@ class ExamServiceTest extends TestCase {
 		], $statuses[1]);
 		$this->assertSame([
 			'unlocked' => false,
+			'locked' => true,
 			'open' => false,
 			'validated' => false,
 			'validatedAt' => null,
@@ -425,6 +427,7 @@ class ExamServiceTest extends TestCase {
 		);
 
 		$this->assertTrue($statuses[1]['unlocked']);
+		$this->assertFalse($statuses[1]['locked']);
 		$this->assertFalse($statuses[1]['open']);
 		$this->assertFalse($statuses[1]['validated']);
 		$this->assertSame(0, $statuses[1]['attempts']);
@@ -459,6 +462,7 @@ class ExamServiceTest extends TestCase {
 
 		$this->assertSame([
 			'unlocked' => true,
+			'locked' => false,
 			'open' => true,
 			'validated' => true,
 			'validatedAt' => '2027-01-09T16:05:00+00:00',
@@ -523,5 +527,172 @@ class ExamServiceTest extends TestCase {
 		$this->assertNull($statuses[1]['retryFrom']);
 		$this->assertFalse($statuses[1]['validated']);
 		$this->assertSame(0, $statuses[1]['lastPercent']);
+	}
+
+	public function testStatusLocksNextLessonUntilPreviousExamIsPassed(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		];
+		$progress = [1 => $this->progress(1), 2 => $this->progress(2)];
+		$this->sessionMapper->method('findByUserAndKind')->willReturn([]);
+
+		$statuses = $this->service->getExamStatuses(
+			'fils',
+			['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson],
+			$progress,
+			self::TODAY,
+		);
+
+		$this->assertFalse($statuses[1]['locked']);
+		$this->assertTrue($statuses[1]['canRetry']);
+		$this->assertTrue($statuses[2]['unlocked']);
+		$this->assertTrue($statuses[2]['locked']);
+		$this->assertFalse($statuses[2]['canRetry']);
+		$this->assertNull($statuses[2]['retryFrom']);
+		$this->assertFalse($statuses[2]['validated']);
+	}
+
+	public function testStatusUnlocksNextLessonOncePreviousExamPassed(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		];
+		$progress = [1 => $this->progress(1), 2 => $this->progress(2)];
+		$this->sessionMapper->method('findByUserAndKind')->willReturn([
+			$this->examSession(12, 1, new DateTime('2027-01-14T09:00:00+00:00'), 1, 1, 1),
+		]);
+
+		$statuses = $this->service->getExamStatuses(
+			'fils',
+			['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson],
+			$progress,
+			self::TODAY,
+		);
+
+		$this->assertTrue($statuses[1]['validated']);
+		$this->assertFalse($statuses[2]['locked']);
+		$this->assertTrue($statuses[2]['canRetry']);
+		$this->assertNull($statuses[2]['retryFrom']);
+	}
+
+	public function testStatusLockIsIndependentPerLanguagePair(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$lessons[1]->setSourceLang('de');
+		$wordsByLesson = [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		];
+		$progress = [1 => $this->progress(1), 2 => $this->progress(2)];
+		$this->sessionMapper->method('findByUserAndKind')->willReturn([]);
+
+		$statuses = $this->service->getExamStatuses(
+			'fils',
+			['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson],
+			$progress,
+			self::TODAY,
+		);
+
+		$this->assertFalse($statuses[1]['locked']);
+		$this->assertFalse($statuses[2]['locked']);
+		$this->assertTrue($statuses[2]['canRetry']);
+	}
+
+	public function testStatusAfterFailedExamResetNeedsWordsSeenAgainAndStillRefusesSameDayRetry(): void {
+		$lessons = [$this->lesson(1, 'Unit 1', 'fils')];
+		$wordsByLesson = [1 => [$this->word(1, 1)]];
+		$sessions = [
+			$this->examSession(12, 1, new DateTime('2027-01-15T09:00:00+00:00'), 0, 1, 0),
+		];
+		$this->sessionMapper->method('findByUserAndKind')->willReturn($sessions);
+
+		// Progress rows were removed by the failed exam: the lesson is re-locked.
+		$statuses = $this->service->getExamStatuses(
+			'fils',
+			['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson],
+			[],
+			self::TODAY,
+		);
+		$this->assertFalse($statuses[1]['unlocked']);
+		$this->assertFalse($statuses[1]['validated']);
+		$this->assertSame(1, $statuses[1]['attempts']);
+		$this->assertFalse($statuses[1]['canRetry']);
+		$this->assertNull($statuses[1]['retryFrom']);
+
+		// Once all words are seen again the same day, the daily retry refusal remains.
+		$statusesSeen = $this->service->getExamStatuses(
+			'fils',
+			['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson],
+			[1 => $this->progress(1)],
+			self::TODAY,
+		);
+		$this->assertTrue($statusesSeen[1]['unlocked']);
+		$this->assertFalse($statusesSeen[1]['canRetry']);
+		$this->assertSame('2027-01-16', $statusesSeen[1]['retryFrom']);
+	}
+
+	public function testStartExamRejectsLockedLesson(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$this->givenLibrary($lessons, [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->with('fils')->willReturn([]);
+		$this->progressMapper->expects($this->never())->method('findByUser');
+		$this->sessionMapper->expects($this->never())->method('findOpenExamByUserAndLesson');
+		$this->sessionMapper->expects($this->never())->method('insert');
+
+		$this->expectException(ValidationException::class);
+		$this->expectExceptionMessage('Réussis d\'abord l\'examen de la leçon précédente');
+		$this->service->startExam('fils', 2, self::TODAY);
+	}
+
+	public function testStartExamAllowsLessonOncePreviousExamPassed(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$this->givenLibrary($lessons, [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		]);
+		$this->progressMapper->method('findByUser')->with('fils')
+			->willReturn([$this->progress(1), $this->progress(2)]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->with('fils')->willReturn([
+			$this->examSession(11, 1, new DateTime('2027-01-14T09:00:00+00:00'), 1, 1, 1),
+		]);
+		$this->sessionMapper->method('findOpenExamByUserAndLesson')->with('fils', 2)->willReturn(null);
+		$this->sessionMapper->expects($this->once())->method('insert')
+			->willReturnCallback(static function (Session $session): Session {
+				$session->setId(81);
+				return $session;
+			});
+		$this->sessionService->method('getSession')->willReturn([
+			'sessionId' => 81,
+			'kind' => 'exam',
+			'finished' => false,
+			'question' => ['wordId' => 2, 'exercise' => 'dictation'],
+			'index' => 1,
+			'total' => 1,
+		]);
+
+		$result = $this->service->startExam('fils', 2, self::TODAY);
+
+		$this->assertSame(81, $result['sessionId']);
+		$this->assertSame(2, $result['lessonId']);
 	}
 }

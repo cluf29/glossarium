@@ -47,6 +47,13 @@ class HomeControllerTest extends TestCase {
 			'openSession' => null,
 			'upToDate' => false,
 			'examReady' => ['lessonId' => 3, 'title' => 'Unit 2', 'open' => false],
+			'gate' => [
+				'lessonId' => 3,
+				'title' => 'Unit 2',
+				'open' => false,
+				'canRetry' => false,
+				'retryFrom' => '2027-01-16',
+			],
 			'gamification' => [
 				'xp' => 430,
 				'level' => 3,
@@ -69,5 +76,7 @@ class HomeControllerTest extends TestCase {
 		$this->assertSame($home, $response->getData());
 		$this->assertArrayHasKey('gamification', $response->getData());
 		$this->assertArrayHasKey('examReady', $response->getData());
+		$this->assertArrayHasKey('gate', $response->getData());
+		$this->assertSame($home['gate'], $response->getData()['gate']);
 	}
 }

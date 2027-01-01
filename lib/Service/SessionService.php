@@ -34,7 +34,8 @@ use Throwable;
  * cleanup of deleted words all happen here. Exam sessions share the same loop
  * but never re-test, grade writing only (dictation/typing), and apply a
  * measurement-only SRS plan (correct keeps box and due date, wrong resets to
- * box 1 due tomorrow).
+ * box 1 due tomorrow). A failed exam resets the lesson's progress rows for
+ * that learner (words come back as new; the review journal is kept).
  */
 class SessionService {
 	/**
@@ -81,11 +82,15 @@ class SessionService {
 		}
 
 		$progressByWord = $this->indexProgress($this->progressMapper->findByUser($userId));
+		$validatedLessonIds = ExamGate::validatedLessonIds(
+			$this->sessionMapper->findFinishedExamsByUser($userId),
+		);
 		$queue = $this->quizComposer->compose(
 			$library['lessons'],
 			$library['wordsByLesson'],
 			$progressByWord,
 			$today,
+			$validatedLessonIds,
 		);
 		if ($queue === []) {
 			return ['sessionId' => null, 'question' => null];
@@ -238,7 +243,7 @@ class SessionService {
 			if ($finished) {
 				$session->setFinishedAt($this->now());
 				if ($isExam) {
-					$this->applyExamScore($session);
+					$this->applyExamOutcome($session, $wordsById);
 				}
 			}
 			$session = $this->sessionMapper->update($session);
@@ -321,7 +326,7 @@ class SessionService {
 		if ($sanitized === [] && $session->getFinishedAt() === null) {
 			$session->setFinishedAt($this->now());
 			if ($this->isExam($session)) {
-				$this->applyExamScore($session);
+				$this->applyExamOutcome($session, $wordsById);
 			}
 			$changed = true;
 		}
@@ -614,6 +619,33 @@ class SessionService {
 			}
 		}
 		return $firstByWord;
+	}
+
+	/**
+	 * Records the exam score and, on a failed exam, resets the lesson for this
+	 * learner: its progress rows are removed so the words come back as new in
+	 * daily sessions. The review journal is append-only and kept intact.
+	 *
+	 * @param array<int, Word> $wordsById
+	 */
+	private function applyExamOutcome(Session $session, array $wordsById): void {
+		$this->applyExamScore($session);
+		if ((int)($session->getPassed() ?? 0) === 1) {
+			return;
+		}
+		$lessonId = $session->getLessonId();
+		if ($lessonId === null) {
+			return;
+		}
+		$wordIds = [];
+		foreach ($wordsById as $word) {
+			if ((int)$word->getLessonId() === (int)$lessonId) {
+				$wordIds[] = (int)$word->getId();
+			}
+		}
+		if ($wordIds !== []) {
+			$this->progressMapper->deleteByUserAndWords((string)$session->getUserId(), $wordIds);
+		}
 	}
 
 	/**

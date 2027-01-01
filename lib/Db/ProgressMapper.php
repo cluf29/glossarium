@@ -72,6 +72,26 @@ class ProgressMapper extends QBMapper {
 	}
 
 	/**
+	 * Removes a learner's progress rows for the given words (failed exam
+	 * lesson reset). The review journal is deliberately kept.
+	 *
+	 * @param int[] $wordIds
+	 */
+	public function deleteByUserAndWords(string $userId, array $wordIds): int {
+		if ($wordIds === []) {
+			return 0;
+		}
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->tableName)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->andWhere($qb->expr()->in(
+				'word_id',
+				$qb->createNamedParameter(array_values($wordIds), IQueryBuilder::PARAM_INT_ARRAY)
+			));
+		return $qb->executeStatement();
+	}
+
+	/**
 	 * Words due on or before the given local date, most overdue first.
 	 *
 	 * @return Progress[]

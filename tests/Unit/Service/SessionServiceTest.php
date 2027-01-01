@@ -1136,6 +1136,7 @@ class SessionServiceTest extends TestCase {
 		$progress->setLastReviewedAt(new DateTime('2027-01-10T10:00:00+00:00'));
 		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn($progress);
 		$this->progressMapper->expects($this->never())->method('update');
+		$this->progressMapper->expects($this->never())->method('deleteByUserAndWords');
 		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
 		$review = null;
 		$this->reviewMapper->expects($this->once())->method('insert')
@@ -1188,7 +1189,7 @@ class SessionServiceTest extends TestCase {
 		], $result['summary']);
 	}
 
-	public function testExamWrongAnswerResetsToBoxOneDueTomorrowWithoutRetry(): void {
+	public function testExamFailureResetsLessonProgressInsteadOfKeepingBoxOne(): void {
 		$session = $this->examSession(5, 'fils', 3, [$this->typingItem(1)]);
 		$words = [$this->word(1, 3, 'chair', 'la chaise')];
 		$this->sessionMapper->method('find')->with(5)->willReturn($session);
@@ -1202,6 +1203,9 @@ class SessionServiceTest extends TestCase {
 				$updatedProgress = $p;
 				return $p;
 			});
+		$this->progressMapper->expects($this->once())->method('deleteByUserAndWords')
+			->with('fils', [1])
+			->willReturn(1);
 		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
 		$review = null;
 		$this->reviewMapper->expects($this->once())->method('insert')
@@ -1251,6 +1255,94 @@ class SessionServiceTest extends TestCase {
 				'alreadyValidated' => false,
 			],
 		], $result['summary']);
+	}
+
+	public function testFailedExamResetsAllItsLessonWordsAndLeavesOtherLessonsIntact(): void {
+		$session = $this->examSession(5, 'fils', 3, [$this->typingItem(1)]);
+		$wordsByLesson = [
+			3 => [
+				$this->word(1, 3, 'chair', 'la chaise'),
+				$this->word(2, 3, 'table', 'la table'),
+			],
+			4 => [$this->word(9, 4, 'dog', 'le chien')],
+		];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([
+			$this->lesson(3, 0, 'Unit 2'),
+			$this->lesson(4, 1, 'Unit 3'),
+		], $wordsByLesson);
+		$this->allowSessionUpdate();
+		$progress = $this->progress(1, 3, '2027-01-20', 2, 1);
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn($progress);
+		$this->progressMapper->method('update')->willReturnCallback(static fn (Progress $p): Progress => $p);
+		$this->progressMapper->expects($this->once())->method('deleteByUserAndWords')
+			->with('fils', [1, 2])
+			->willReturn(2);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->reviewMapper->method('insert')->willReturnCallback(static fn (Review $r): Review => $r);
+		$this->reviewMapper->method('findBySession')->willReturn([
+			$this->review(1, 'wrong', 'typing', 3, 1),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([]);
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 'table'], self::TODAY);
+
+		$this->assertFalse($result['summary']['exam']['passed']);
+		$this->assertSame(0, $session->getPassed());
+	}
+
+	public function testCreateOrResumeBlocksNewWordsOfLockedLesson(): void {
+		$lessons = [
+			$this->lesson(1, 0, 'Unit 1'),
+			$this->lesson(2, 1, 'Unit 2'),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1, 'apple', 'pomme')],
+			2 => [$this->word(2, 2, 'cat', 'chat')],
+		];
+		$this->givenLibrary($lessons, $wordsByLesson);
+		$this->sessionMapper->method('findOpenByUser')->willReturn(null);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			1 => $this->progress(1, 1, '2027-02-01'),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([]);
+		$this->sessionMapper->expects($this->never())->method('insert');
+
+		$result = $this->service->createOrResume('fils', self::TODAY);
+
+		$this->assertSame(['sessionId' => null, 'question' => null], $result);
+	}
+
+	public function testCreateOrResumeOpensNextLessonOncePreviousExamPassed(): void {
+		$lessons = [
+			$this->lesson(1, 0, 'Unit 1'),
+			$this->lesson(2, 1, 'Unit 2'),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1, 'apple', 'pomme')],
+			2 => [$this->word(2, 2, 'cat', 'chat')],
+		];
+		$this->givenLibrary($lessons, $wordsByLesson);
+		$this->sessionMapper->method('findOpenByUser')->willReturn(null);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			1 => $this->progress(1, 1, '2027-02-01'),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([
+			$this->examSession(6, 'fils', 1, [], new DateTime('2027-01-14T09:00:00+00:00'), 1, 1, 1),
+		]);
+		$inserted = null;
+		$this->sessionMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Session $session) use (&$inserted): Session {
+				$inserted = $session;
+				$session->setId(43);
+				return $session;
+			});
+
+		$result = $this->service->createOrResume('fils', self::TODAY);
+
+		$this->assertSame(43, $result['sessionId']);
+		$this->assertSame(2, $result['question']['wordId']);
+		$this->assertSame([2], array_column($inserted->getQueue(), 'word_id'));
 	}
 
 	public function testExamWrongAnswerOnMultiWordExamMovesToNextQuestionWithoutRetry(): void {

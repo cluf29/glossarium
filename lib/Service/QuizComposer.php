@@ -14,9 +14,11 @@ use OCA\Glossarium\Db\Progress;
 use OCA\Glossarium\Db\Word;
 
 /**
- * Composes a quiz session queue: due words first (most overdue first, cap 10),
- * then new words from the current lesson (cap 8), total budget 15 questions
- * (retries excluded). An empty result means "nothing to do".
+ * Composes a quiz session queue: due words first (most overdue first, cap 10,
+ * from every lesson even locked ones), then new words from the current open
+ * lesson of each language pair (cap 8), total budget 15 questions (retries
+ * excluded). A lesson is open for new words once all previous lessons of its
+ * pair are validated by a passed exam. An empty result means "nothing to do".
  */
 class QuizComposer {
 	public const SESSION_SIZE = 15;
@@ -34,13 +36,21 @@ class QuizComposer {
 	 * @param array<int, Word[]> $wordsByLesson lesson id => words (sort_order then id)
 	 * @param array<int, Progress> $progressByWord word id => progress (absent = never seen)
 	 * @param string $today local date YYYY-MM-DD
+	 * @param array<int, true> $validatedLessonIds lessons validated by a passed exam
 	 * @return list<array{word_id: int, exercise: string, option_ids?: list<int>, is_retry: bool}>
 	 */
-	public function compose(array $lessons, array $wordsByLesson, array $progressByWord, string $today): array {
+	public function compose(
+		array $lessons,
+		array $wordsByLesson,
+		array $progressByWord,
+		string $today,
+		array $validatedLessonIds = [],
+	): array {
 		$orderedLessons = array_values($lessons);
 		usort($orderedLessons, static function (Lesson $a, Lesson $b): int {
 			return [$a->getSortOrder(), (int)$a->getId()] <=> [$b->getSortOrder(), (int)$b->getId()];
 		});
+		$lockedLessonIds = ExamGate::lockedLessonIds($orderedLessons, $wordsByLesson, $validatedLessonIds);
 
 		/** @var array<string, list<Word>> $pools language pair => accessible words */
 		$pools = [];
@@ -86,6 +96,9 @@ class QuizComposer {
 					continue;
 				}
 				$lessonId = (int)$lesson->getId();
+				if (($lockedLessonIds[$lessonId] ?? false) === true) {
+					continue;
+				}
 				$words = $wordsByLesson[$lessonId] ?? [];
 				usort($words, static function (Word $a, Word $b): int {
 					return [$a->getSortOrder(), (int)$a->getId()] <=> [$b->getSortOrder(), (int)$b->getId()];

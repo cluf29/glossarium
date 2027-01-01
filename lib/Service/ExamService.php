@@ -57,6 +57,16 @@ class ExamService {
 			throw new ValidationException('Cette leçon est vide');
 		}
 
+		$finishedExams = $this->sessionMapper->findFinishedExamsByUser($userId);
+		$lockedLessonIds = ExamGate::lockedLessonIds(
+			$library['lessons'],
+			$library['wordsByLesson'],
+			ExamGate::validatedLessonIds($finishedExams),
+		);
+		if (($lockedLessonIds[$lessonId] ?? false) === true) {
+			throw new ValidationException('Réussis d\'abord l\'examen de la leçon précédente');
+		}
+
 		$progressByWord = $this->indexProgress($this->progressMapper->findByUser($userId));
 		$seen = 0;
 		foreach ($words as $word) {
@@ -81,7 +91,7 @@ class ExamService {
 			}
 		}
 
-		$lastFinished = $this->lastFinishedExamForLesson($userId, $lessonId);
+		$lastFinished = $this->lastFinishedExamForLesson($finishedExams, $lessonId);
 		if (
 			$lastFinished !== null
 			&& (int)($lastFinished->getPassed() ?? 0) !== 1
@@ -126,13 +136,20 @@ class ExamService {
 	): array {
 		$today ??= $this->srsScheduler->today();
 		$sessionsByLesson = [];
+		$allSessions = [];
 		foreach ($this->sessionMapper->findByUserAndKind($userId, Session::KIND_EXAM) as $session) {
+			$allSessions[] = $session;
 			$lessonId = $session->getLessonId();
 			if ($lessonId === null) {
 				continue;
 			}
 			$sessionsByLesson[(int)$lessonId][] = $session;
 		}
+		$lockedLessonIds = ExamGate::lockedLessonIds(
+			$library['lessons'],
+			$library['wordsByLesson'],
+			ExamGate::validatedLessonIds($allSessions),
+		);
 
 		$statuses = [];
 		foreach ($library['lessons'] as $lesson) {
@@ -187,18 +204,20 @@ class ExamService {
 			}
 
 			$last = $finished !== [] ? $finished[count($finished) - 1] : null;
+			$locked = $lockedLessonIds[$lessonId] ?? false;
 			$failedToday = $last !== null
 				&& (int)($last->getPassed() ?? 0) !== 1
 				&& $last->getFinishedAt() !== null
 				&& $this->srsScheduler->localDate($last->getFinishedAt()) === $today;
-			$canRetry = $unlocked && !$failedToday;
+			$canRetry = $unlocked && !$locked && !$failedToday;
 			$retryFrom = null;
-			if (!$canRetry && $unlocked) {
+			if (!$canRetry && $unlocked && !$locked) {
 				$retryFrom = $this->srsScheduler->addDays($today, 1);
 			}
 
 			$statuses[$lessonId] = [
 				'unlocked' => $unlocked,
+				'locked' => $locked,
 				'open' => $open,
 				'validated' => $validated,
 				'validatedAt' => $validatedAt,
@@ -228,9 +247,12 @@ class ExamService {
 		throw new NotFoundException('Leçon introuvable');
 	}
 
-	private function lastFinishedExamForLesson(string $userId, int $lessonId): ?Session {
+	/**
+	 * @param Session[] $sessions finished exam sessions of the user
+	 */
+	private function lastFinishedExamForLesson(array $sessions, int $lessonId): ?Session {
 		$finished = [];
-		foreach ($this->sessionMapper->findFinishedExamsByUser($userId) as $session) {
+		foreach ($sessions as $session) {
 			if ($session->getFinishedAt() === null) {
 				continue;
 			}

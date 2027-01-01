@@ -199,6 +199,7 @@ class QuizComposerTest extends TestCase {
 			$wordsByLesson,
 			$progress,
 			self::TODAY,
+			[5 => true],
 		);
 
 		// Only the current lesson's unseen words: no spill into the next lesson.
@@ -222,9 +223,102 @@ class QuizComposerTest extends TestCase {
 			$wordsByLesson,
 			$progress,
 			self::TODAY,
+			[1 => true],
 		);
 
 		$this->assertSame([2, 3], array_column($queue, 'word_id'));
+	}
+
+	public function testNextLessonStaysClosedUntilPreviousExamIsPassed(): void {
+		$lesson1 = $this->lesson(1, 0);
+		$lesson2 = $this->lesson(2, 1);
+		$wordsByLesson = [
+			1 => [$this->word(1, 1, 'a', 'a1', 0)],
+			2 => [$this->word(2, 2, 'b', 'b1', 0)],
+		];
+		$progress = [1 => $this->progress(1, 1, '2027-02-01')];
+
+		$closed = $this->composer()->compose(
+			[$lesson1, $lesson2],
+			$wordsByLesson,
+			$progress,
+			self::TODAY,
+		);
+		$this->assertSame([], $closed);
+
+		$open = $this->composer()->compose(
+			[$lesson1, $lesson2],
+			$wordsByLesson,
+			$progress,
+			self::TODAY,
+			[1 => true],
+		);
+		$this->assertSame([2], array_column($open, 'word_id'));
+	}
+
+	public function testDueWordsFromClosedLessonAreStillProposed(): void {
+		$lesson1 = $this->lesson(1, 0);
+		$lesson2 = $this->lesson(2, 1);
+		$wordsByLesson = [
+			1 => [$this->word(1, 1, 'a', 'a1', 0)],
+			2 => [
+				$this->word(2, 2, 'b', 'b1', 0),
+				$this->word(3, 2, 'c', 'c1', 1),
+			],
+		];
+		$progress = [
+			1 => $this->progress(1, 1, '2027-02-01'),
+			2 => $this->progress(2, 1, '2027-01-15'),
+		];
+
+		$queue = $this->composer()->compose(
+			[$lesson1, $lesson2],
+			$wordsByLesson,
+			$progress,
+			self::TODAY,
+		);
+
+		// Lesson 2 is closed for new words, but its due word is still reviewed.
+		$this->assertSame([2], array_column($queue, 'word_id'));
+	}
+
+	public function testLockOnlyAppliesWithinTheSameLanguagePair(): void {
+		$english1 = $this->lesson(1, 0, 'papa', 'en', 'fr');
+		$english2 = $this->lesson(2, 1, 'papa', 'en', 'fr');
+		$german1 = $this->lesson(3, 2, 'papa', 'de', 'fr');
+		$wordsByLesson = [
+			1 => [$this->word(1, 1, 'a', 'a1', 0)],
+			2 => [$this->word(2, 2, 'b', 'b1', 0)],
+			3 => [$this->word(3, 3, 'c', 'c1', 0)],
+		];
+		$progress = [1 => $this->progress(1, 1, '2027-02-01')];
+
+		$queue = $this->composer()->compose(
+			[$english1, $english2, $german1],
+			$wordsByLesson,
+			$progress,
+			self::TODAY,
+		);
+
+		$this->assertSame([3], array_column($queue, 'word_id'));
+	}
+
+	public function testFirstLessonOfPairIsNeverLocked(): void {
+		$lesson1 = $this->lesson(1, 0);
+		$lesson2 = $this->lesson(2, 1);
+		$wordsByLesson = [
+			1 => [$this->word(1, 1, 'a', 'a1', 0)],
+			2 => [$this->word(2, 2, 'b', 'b1', 0)],
+		];
+
+		$queue = $this->composer()->compose(
+			[$lesson2, $lesson1],
+			$wordsByLesson,
+			[],
+			self::TODAY,
+		);
+
+		$this->assertSame([1], array_column($queue, 'word_id'));
 	}
 
 	public function testNewWordsSortedBySortOrderThenId(): void {
