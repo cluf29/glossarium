@@ -4,7 +4,7 @@ type: task
 projet: glossarium
 created: 2027-01-01
 effort: M
-status: current
+status: resolved
 ---
 
 # Dictée dans la session quotidienne
@@ -32,7 +32,7 @@ Livré dans la **release commune 1.2.0** avec 0004 (rappel notification) et
 
 ## À faire
 
-- [ ] Serveur : `ExerciseSelector` (ou `QuizComposer`) + tests PHPUnit.
-- [ ] Web : vérifier l'affichage hors examen + tests Vitest.
-- [ ] Android : vérifier l'affichage hors examen + tests JVM.
-- [ ] Version 1.2.0 (serveur + Android), CHANGELOG, deploy, releases.
+- [x] Serveur : `ExerciseSelector` (ou `QuizComposer`) + tests PHPUnit.
+- [x] Web : vérifier l'affichage hors examen + tests Vitest.
+- [x] Android : vérifier l'affichage hors examen + tests JVM.
+- [x] Version 1.2.0 (serveur + Android), CHANGELOG, deploy, releases.

@@ -4,7 +4,7 @@ type: task
 projet: glossarium
 created: 2027-01-01
 effort: S
-status: current
+status: resolved
 ---
 
 # Rappel quotidien par notification locale (Android)
@@ -31,6 +31,6 @@ Livré dans la **release commune 1.2.0** avec 0005 (dictée quotidienne) et
 
 ## À faire
 
-- [ ] Réglage + planification + notification + tests JVM.
-- [ ] `./gradlew test assembleDebug :app:lintDebug` vert.
-- [ ] Version Android 1.2.0 (versionCode 5), CHANGELOG, fastlane changelog 5.
+- [x] Réglage + planification + notification + tests JVM.
+- [x] `./gradlew test assembleDebug :app:lintDebug` vert.
+- [x] Version Android 1.2.0 (versionCode 5), CHANGELOG, fastlane changelog 5.

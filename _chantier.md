@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Faire tester la v1.1.0 (verrou d'examen) par Lucas ; retours d'usage"
+prochaine_action: "Faire tester la v1.2.0 (rappel, dictée quotidienne) par Lucas ; recette E2E 1.2.0"
 maj: 2027-01-01
 session:
 ---
@@ -106,6 +106,16 @@ id app Nextcloud `glossarium`.
   4, `glossarium-v1.1.0.apk`). CI GitHub Actions + Dependabot en place
   (`ab63a62`, run vert sur `public`). **Recette E2E : 71 PASS / 0 FAIL** sur
   `nextcloud_home`. Tâches 0001 et 0002 archivées.
+- **v1.2.0 (2027-01-01)** : **dictée dans la session quotidienne** (boîtes 3–5,
+  alternance déterministe avec la saisie FR→EN) + **rappel quotidien** Android
+  (notification locale à heure réglable) + correctifs sécurité faibles
+  (partage générique, `ownerUserId` retiré des leçons partagées,
+  `--base-url` obligatoire, `login_flow_token` chiffré, SecretCipher strict,
+  R8, actions CI épinglées, `@nextcloud/vue` 9.15.0). Serveur `10cbec6`
+  (408 tests PHPUnit, 97 Vitest), Android `58e38ec` (160 tests JVM,
+  versionCode 5, release publiée par la CI sur `glossarium-vth`, APK 1,9 Mo
+  grâce à R8). Dependabot passé en mensuel (limite 1 PR/écosystème). Tâches
+  0004-0006 archivées.
 
 ## Références
 
