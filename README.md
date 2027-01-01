@@ -1,6 +1,114 @@
 # Glossarium
 
-Nextcloud app for learning English–French vocabulary: lessons, practice, and
-spaced repetition that checks previously learned words are still known.
+Nextcloud app for learning English–French vocabulary with spaced repetition.
+A parent builds lessons (typed by hand or pasted from a school vocabulary
+list) and shares the notebook with a child's Nextcloud account; the child
+practises a short daily quiz that mixes new words with words due for review.
 
-Licensed under AGPL-3.0-only (see `LICENSE`). Work in progress.
+## Features
+
+- **Lessons and words** — create, edit and delete lessons (title, description,
+  language pair `en → fr`, sort order) and words (source, translation,
+  optional examples).
+- **Paste import** — accepts TSV (`EN<TAB>FR`), `EN = FR` lines and Markdown
+  table rows; reports skipped lines with their line number and reason.
+- **Notebook sharing** — share the whole notebook read-only with another
+  Nextcloud user (present and future lessons); editing stays with the owner.
+- **Daily quiz** — server-side session queue of at most 15 questions (up to
+  10 due reviews + up to 8 new words from the current lesson), resumable
+  after a page reload; missed words are asked once more at the end.
+- **Exercise types** — multiple choice EN→FR (up to 4 options, deterministic
+  distractors) and typed FR→EN (case-, accent- and punctuation-insensitive,
+  alternatives separated by `/`, `;`, `,`, optional parentheses).
+- **Spaced repetition** — Leitner boxes with intervals 1 / 3 / 7 / 16 / 35
+  days (box 5 cycles every 35 days); per-user mastery, due dates and review
+  history.
+- **Audio** — an "Écouter" button reads English words aloud through the
+  browser speech synthesis (`en-GB`, client-side only, never graded, hidden
+  when unsupported).
+- **French UI** — child views (Home, Quiz, session summary, My lessons, My
+  words) and parent views (My lessons, editor, import, sharing); responsive
+  web layout (no mobile app in v1).
+
+## Requirements
+
+- Nextcloud 34 or 35 (declared in `appinfo/info.xml`)
+- PHP 8.2 or later
+- A modern browser for the web UI
+
+## Installation
+
+Copy or extract the app directory into the Nextcloud `custom_apps` folder,
+then enable it:
+
+```sh
+docker exec -u www-data <nextcloud-container> php occ app:enable glossarium
+```
+
+Enabling runs the initial migration, which creates the six `glossarium_*`
+tables. The app entry is added to the Nextcloud navigation.
+
+To update, replace the `custom_apps/glossarium` directory with the new release
+and run `occ upgrade`.
+
+## API
+
+All routes live under `/index.php/apps/glossarium/api/v1/` (Nextcloud
+AppFramework, JSON). The web UI uses the Nextcloud session and CSRF token;
+scripts authenticate with a Nextcloud app password via HTTP Basic auth and an
+`OCS-APIRequest: true` header (`scripts/import-program.py` implements this).
+Errors are returned as `{"error": "..."}` with explicit HTTP status codes.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` / `POST` | `/lessons` | List accessible lessons / create a lesson |
+| `GET` / `PATCH` / `DELETE` | `/lessons/{id}` | Lesson detail with words / update / delete (owner) |
+| `POST` | `/lessons/{id}/words` | Add a word (owner) |
+| `PATCH` / `DELETE` | `/words/{id}` | Update / delete a word (owner) |
+| `POST` | `/lessons/{id}/import` | Paste import (`{text}`) → `{imported, skipped}` (owner) |
+| `GET` / `POST` | `/shares` | List / grant notebook shares (`{userId}`) |
+| `DELETE` | `/shares/{userId}` | Revoke a share |
+| `GET` | `/home` | Today's summary for the signed-in user |
+| `POST` | `/sessions` | Start or resume a quiz session |
+| `GET` | `/sessions/{id}` | Current question and progress |
+| `POST` | `/sessions/{id}/answers` | Submit `{wordId, answer}` and get the next question |
+| `GET` | `/progress` | Per-lesson mastery summary |
+
+Shared lessons are read-only (`403` on writes); inaccessible lessons return
+`404`. Lesson and review progress is private to each user.
+
+### Bulk import
+
+`scripts/import-program.py` imports a JSON program (lessons and words) and
+optionally shares the notebook:
+
+```sh
+python3 scripts/import-program.py \
+  --base-url https://nextcloud.example.org --user parent \
+  --password-env GLOSSARIUM_PASSWORD \
+  --program program.json --share-with child
+```
+
+## Development
+
+PHP 8.2+, Composer, Node 22.14+ / 24 / 26:
+
+```sh
+composer install
+npm ci
+npm run build   # rebuilds js/ and css/ (committed)
+```
+
+Checks:
+
+```sh
+composer test
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+## License
+
+AGPL-3.0-only — see `LICENSE`.
