@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "v1.0 étape 3 (web : examen, dictée, ludique) en cours ; puis étape 4 (Android 1.0.0)"
+prochaine_action: "v1.0 étape 4 (Android 1.0.0 : dictée, examen, ludique) en cours ; puis étape 5 (recette + releases 1.0.0)"
 maj: 2027-01-01
 session:
 ---
@@ -75,7 +75,9 @@ id app Nextcloud `glossarium`.
   Android 0.1.1) est le prototype ; la v1.0 est la cible « top ».
 - **v1.0 avancement** : étape 1 (serveur examen + dictée) livrée (`ad54ddb`,
   325 tests PHPUnit) ; **étape 2 (serveur ludique dérivé) livrée** (`8d67fb3`,
-  378 tests : XP, 12 niveaux, série, badges) ; étape 3 (web) en cours.
+  378 tests : XP, 12 niveaux, série, badges) ; **étape 3 (web) livrée**
+  (`83cd556`, Vitest 89 tests : examen, dictée, ludique) ; étape 4 (Android
+  1.0.0) en cours.
 - **Programme étendu 2027-01-01** : Unit 4 et Unit 5 (photos Lucas) ajoutées
   à `99-sensitive/programme-more-8e.json` et importées — 24 leçons, 251 mots
   dans le carnet `lucas.salamin`, partagé à `toni.salamin`. Lexique :
