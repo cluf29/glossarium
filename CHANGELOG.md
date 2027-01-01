@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 1.2.0 — 2027-01-01
+
+Dictation in the daily session, security hardening.
+
+### Added
+
+- **Dictation in daily sessions** — production boxes (3–5) on single words now
+  alternate dictation (the English word is read aloud, never shown) and FR→EN
+  typing, deterministically; phrases and boxes 0–2 stay QCM; exams unchanged.
+
+### Security
+
+- Share errors are generic (no account enumeration) and no longer return the
+  target's display name.
+- Shared lessons no longer expose the owner's user id.
+- `scripts/import-program.py` requires `--base-url` (no private instance
+  default).
+- `@nextcloud/vue` bumped to 9.15.0 (range cap lifted after tests).
+
 ## 1.1.0 — 2027-01-01
 
 Lesson gate: pass a lesson's exam to unlock the next one.

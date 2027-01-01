@@ -12,7 +12,7 @@ Nextcloud app for learning English-French vocabulary: lessons, practice, and
 spaced repetition that checks previously learned words are still known.
     ]]></description>
 
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <licence>agpl</licence>
 
     <author>Lucas</author>
