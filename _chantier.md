@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Relire le cadrage v1 (06-decisions/2027-01-01-cadrage-v1.md) puis créer le squelette de l'app Nextcloud"
+prochaine_action: "Relire l'étape 1 (socle installable) livrée par le sous-agent, commiter, puis lancer l'étape 2 (contenu et partage)"
 maj: 2027-01-01
 session:
 ---
@@ -22,6 +22,9 @@ id app Nextcloud `glossarium`.
 - Produit visé : « une sorte de Babbel ou de Duolingo pour enfant » — leçons,
   exercices, et surtout des **rappels réguliers des mots passés** (répétition
   espacée).
+- Compte Nextcloud du fils : `toni.salamin` (existe sur `nextcloud_home`,
+  vérifié le 2027-01-01). UI web responsive ; app mobile en **v2** ; audio
+  (bouton Écouter, speechSynthesis) **dès la v1**.
 - Lexique de départ transcrit des photos :
   `99-sensitive/lexique-more-8e-unit1-3.md` (Unit 1-3, à relire) — **hors
   dépôt** (contenu éditorial Cambridge, jamais publié ; entrée via l'écran
