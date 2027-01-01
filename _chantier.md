@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Relire l'étape 4 (UI enfant) livrée par le sous-agent, commiter, puis étape 5 (recette sur nextcloud_home + v0.1.0)"
+prochaine_action: "Relire l'étape 5a (paquet, playbook, script d'import), commiter, déployer sur nextcloud_home et injecter le programme"
 maj: 2027-01-01
 session:
 ---
@@ -59,8 +59,9 @@ id app Nextcloud `glossarium`.
   partage) livrée** (`1736c90`, 111 tests PHPUnit). **Étape 2b (front père)
   livrée** (`9cbe9cd`, Vitest 33 tests : leçons, éditeur, import, partage).
   **Étape 3 (moteur SRS) livrée** (`a8cf0c7`, 233 tests PHPUnit : Leitner 5
-  boîtes 1/3/7/16/35 j, sessions, /home, /progress). Étape 4 (UI enfant) en
-  cours.
+  boîtes 1/3/7/16/35 j, sessions, /home, /progress). **Étape 4 (UI enfant)
+  livrée** (`27d6aaf`, Vitest 55 tests : accueil, quiz, fin de session, mes
+  leçons, mes mots, bouton Écouter). Étape 5 (recette + v0.1.0) en cours.
 
 ## Références
 
