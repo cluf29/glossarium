@@ -3,8 +3,15 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { LessonRole, LessonSummary } from '@/types/api'
+
+const listLessons = vi.fn<() => Promise<LessonSummary[]>>()
+
+vi.mock('@/api/client', () => ({
+	listLessons: () => listLessons(),
+}))
 
 vi.mock('@nextcloud/vue/components/NcContent', () => ({
 	default: {
@@ -34,16 +41,65 @@ vi.mock('@nextcloud/vue/components/NcAppContent', () => ({
 
 import App from '@/App.vue'
 
-describe('App', () => {
-	it('renders the Apprendre and Leçons navigation tabs', () => {
-		const wrapper = mount(App, {
-			global: {
-				stubs: {
-					RouterView: { template: '<div class="stub-router-view" />' },
-				},
+function makeLesson(role: LessonRole): LessonSummary {
+	return {
+		id: 1,
+		ownerUserId: 'parent',
+		title: 'Unit 1',
+		description: null,
+		sourceLang: 'en',
+		targetLang: 'fr',
+		sortOrder: 0,
+		createdAt: null,
+		updatedAt: null,
+		role,
+		wordCount: 3,
+	}
+}
+
+function mountApp() {
+	return mount(App, {
+		global: {
+			stubs: {
+				RouterView: { template: '<div class="stub-router-view" />' },
 			},
-		})
+		},
+	})
+}
+
+describe('App', () => {
+	beforeEach(() => {
+		listLessons.mockReset()
+		listLessons.mockResolvedValue([])
+	})
+
+	it('renders both tabs for a user who owns lessons', async () => {
+		listLessons.mockResolvedValue([makeLesson('owner')])
+
+		const wrapper = mountApp()
+		await flushPromises()
+
 		const items = wrapper.findAll('.stub-nav-item').map(item => item.text())
 		expect(items).toEqual(['Apprendre', 'Leçons'])
+	})
+
+	it('hides the management tab for a shared-only learner account', async () => {
+		listLessons.mockResolvedValue([makeLesson('shared')])
+
+		const wrapper = mountApp()
+		await flushPromises()
+
+		const items = wrapper.findAll('.stub-nav-item').map(item => item.text())
+		expect(items).toEqual(['Apprendre'])
+	})
+
+	it('hides the management tab when the user has no lesson or the API fails', async () => {
+		listLessons.mockRejectedValue({ status: 500, message: 'Erreur' })
+
+		const wrapper = mountApp()
+		await flushPromises()
+
+		const items = wrapper.findAll('.stub-nav-item').map(item => item.text())
+		expect(items).toEqual(['Apprendre'])
 	})
 })

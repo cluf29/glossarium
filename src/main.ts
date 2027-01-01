@@ -4,9 +4,10 @@
  */
 
 import { createApp } from 'vue'
+import { createPinia } from 'pinia'
 import App from './App.vue'
 import { router } from './router'
 
 document.addEventListener('DOMContentLoaded', () => {
-	createApp(App).use(router).mount('.app-glossarium')
+	createApp(App).use(createPinia()).use(router).mount('.app-glossarium')
 })

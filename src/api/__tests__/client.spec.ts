@@ -29,13 +29,18 @@ import {
 	addShare,
 	addWord,
 	createLesson,
+	createSession,
 	deleteLesson,
 	deleteWord,
+	getHome,
 	getLesson,
+	getProgress,
+	getSession,
 	importWords,
 	listLessons,
 	listShares,
 	removeShare,
+	submitAnswer,
 	updateLesson,
 	updateWord,
 } from '@/api/client'
@@ -165,5 +170,48 @@ describe('api client', () => {
 		mocks.get.mockRejectedValue({ message: 'Network Error' })
 
 		await expect(listLessons()).rejects.toEqual({ status: 0, message: 'Network Error' })
+	})
+
+	it('fetches the learner home summary through GET /home', async () => {
+		const home = { dueToday: 2, newAvailable: 3, upToDate: false }
+		mocks.get.mockResolvedValue({ data: home })
+
+		await expect(getHome()).resolves.toEqual(home)
+		expect(mocks.get).toHaveBeenCalledWith(`${BASE}/home`)
+	})
+
+	it('creates or resumes a session through POST /sessions', async () => {
+		const started = { sessionId: 5, question: null }
+		mocks.post.mockResolvedValue({ data: started })
+
+		await expect(createSession()).resolves.toEqual(started)
+		expect(mocks.post).toHaveBeenCalledWith(`${BASE}/sessions`, {})
+	})
+
+	it('fetches a session through GET /sessions/{id}', async () => {
+		const state = { sessionId: 5, finished: false, question: null, index: 1, total: 2 }
+		mocks.get.mockResolvedValue({ data: state })
+
+		await expect(getSession(5)).resolves.toEqual(state)
+		expect(mocks.get).toHaveBeenCalledWith(`${BASE}/sessions/5`)
+	})
+
+	it('submits an answer to POST /sessions/{id}/answers', async () => {
+		const result = { correct: false, expected: 'pomme', next: null }
+		mocks.post.mockResolvedValue({ data: result })
+
+		await expect(submitAnswer(5, { wordId: 10, answer: 'apple' })).resolves.toEqual(result)
+		expect(mocks.post).toHaveBeenCalledWith(`${BASE}/sessions/5/answers`, {
+			wordId: 10,
+			answer: 'apple',
+		})
+	})
+
+	it('fetches learner progress through GET /progress', async () => {
+		const progress = { lessons: [], totals: { total: 0, seen: 0, dueToday: 0, mastered: 0, byBox: {} } }
+		mocks.get.mockResolvedValue({ data: progress })
+
+		await expect(getProgress()).resolves.toEqual(progress)
+		expect(mocks.get).toHaveBeenCalledWith(`${BASE}/progress`)
 	})
 })

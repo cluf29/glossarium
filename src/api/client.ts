@@ -9,11 +9,17 @@
 import axios, { type AxiosError } from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import type {
+	AnswerInput,
+	AnswerResult,
 	ApiError,
+	HomeSummary,
 	ImportResult,
 	LessonDetail,
 	LessonInput,
 	LessonSummary,
+	ProgressSummary,
+	SessionStart,
+	SessionState,
 	ShareEntry,
 	Word,
 	WordInput,
@@ -123,4 +129,29 @@ export function addShare(userId: string): Promise<ShareEntry> {
 
 export function removeShare(userId: string): Promise<void> {
 	return apiDelete<void>(`/shares/${encodeURIComponent(userId)}`)
+}
+
+// Learner path: home, quiz sessions and progress
+
+export function getHome(): Promise<HomeSummary> {
+	return apiGet<HomeSummary>('/home')
+}
+
+export function createSession(): Promise<SessionStart> {
+	return apiPost<SessionStart, Record<string, never>>('/sessions', {})
+}
+
+export function getSession(id: number): Promise<SessionState> {
+	return apiGet<SessionState>(`/sessions/${encodeURIComponent(String(id))}`)
+}
+
+export function submitAnswer(id: number, input: AnswerInput): Promise<AnswerResult> {
+	return apiPost<AnswerResult, AnswerInput>(
+		`/sessions/${encodeURIComponent(String(id))}/answers`,
+		input,
+	)
+}
+
+export function getProgress(): Promise<ProgressSummary> {
+	return apiGet<ProgressSummary>('/progress')
 }
