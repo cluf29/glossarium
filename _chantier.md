@@ -22,8 +22,11 @@ id app Nextcloud `glossarium`.
 - Modèle d'app Nextcloud : `~/projets/cave-a-vin/vinarium/` (PHP 8.2+ /
   Vue 3, API REST `/api/v1/`, PHPUnit + Vitest).
 - Instance d'essai : `nextcloud_home` (`nextcloud.my-vth.ch`, NC 34.x).
-- État de l'art (app Nextcloud de vocabulaire / SRS) : recherche lancée
-  2027-01-01, résultat dans `notes/`.
+- État de l'art (app Nextcloud de vocabulaire / SRS) :
+  `notes/2027-01-01-etat-art-apps-nextcloud.md` — 2 candidats nets :
+  **Recall** (AGPL-3.0, FSRS-6, partage parent→enfant, pas sur l'App Store) et
+  **Vocabulary Trainer** (GPL-3.0, publiée App Store, pas de partage).
+  Compatibilité NC 34 en cours de vérification.
 
 ## Références
 
