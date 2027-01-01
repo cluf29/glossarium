@@ -42,4 +42,17 @@ class ReviewMapper extends QBMapper {
 		}
 		return (int)$row['review_count'];
 	}
+
+	/**
+	 * All reviews of a user in append order (feeds derived XP).
+	 *
+	 * @return Review[]
+	 */
+	public function findByUser(string $userId): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')->from($this->tableName)
+			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+			->orderBy('id', 'ASC');
+		return $this->findEntities($qb);
+	}
 }

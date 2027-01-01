@@ -5,7 +5,8 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import type { HomeSummary, SessionState } from '@/types/api'
+import type { GamificationSnapshot, HomeSummary, SessionState } from '@/types/api'
+import { streakCheer } from '@/utils/encouragements'
 
 const getHome = vi.fn<() => Promise<HomeSummary>>()
 
@@ -19,6 +20,23 @@ const RouterLinkStub = {
 	name: 'RouterLink',
 	props: ['to'],
 	template: '<a class="stub-router-link"><slot /></a>',
+}
+
+const gamification: GamificationSnapshot = {
+	xp: 430,
+	level: 3,
+	levelName: 'Explorateur',
+	levelMinXp: 250,
+	nextLevelXp: 450,
+	streak: 4,
+	bestStreak: 6,
+	daysActive: 12,
+	sessionsFinished: 18,
+	lessonsValidated: 2,
+	badges: [
+		{ id: 'first-session', title: 'Première session', emoji: '🎉', unlocked: true },
+		{ id: 'streak-7', title: 'Une semaine d’affilée', emoji: '⭐', unlocked: false },
+	],
 }
 
 function makeHome(overrides: Partial<HomeSummary> = {}): HomeSummary {
@@ -116,5 +134,81 @@ describe('HomeView', () => {
 		await flushPromises()
 
 		expect(wrapper.find('.home-view__error').text()).toBe('Erreur serveur')
+	})
+
+	it('shows the mascot, level bar, streak and badges from the gamification snapshot', async () => {
+		getHome.mockResolvedValue(makeHome({ gamification }))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		expect(wrapper.find('.mascot-bubble__parrot').text()).toBe('🦜')
+		expect(wrapper.find('.mascot-bubble__text').text()).toBe(streakCheer(4))
+
+		const header = wrapper.find('.gamification-header')
+		expect(header.exists()).toBe(true)
+		expect(header.text()).toContain('Niveau 3')
+		expect(header.text()).toContain('Explorateur')
+		expect(header.text()).toContain('430 / 450 XP')
+		expect(header.text()).toContain('4 jours d’affilée')
+		expect(header.find('.sound-toggle').exists()).toBe(true)
+
+		const badges = wrapper.findAll('.badge-chip')
+		expect(badges).toHaveLength(2)
+		expect(wrapper.find('.badge-chip--unlocked').text()).toContain('Première session')
+		expect(wrapper.find('.badge-chip--locked').text()).toContain('Une semaine d’affilée')
+
+		const bar = wrapper.find('.level-bar__track')
+		expect(bar.attributes('role')).toBe('progressbar')
+		expect(bar.attributes('aria-valuenow')).toBe('90')
+	})
+
+	it('shows the Examen prêt card and links to the exam route', async () => {
+		getHome.mockResolvedValue(makeHome({
+			gamification,
+			examReady: { lessonId: 3, title: 'Unit 2 — Food', open: false },
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		const card = wrapper.find('.home-view__exam-card')
+		expect(card.exists()).toBe(true)
+		expect(card.text()).toContain('Examen prêt')
+		expect(card.text()).toContain('Unit 2 — Food')
+		const action = card.find('.home-view__exam-action')
+		expect(action.text()).toBe('Passer l’examen')
+
+		const links = wrapper.findAllComponents(RouterLinkStub)
+		const examLink = links.find(link => link.text() === 'Passer l’examen')
+		expect(examLink?.props('to')).toEqual({ name: 'exam', params: { lessonId: 3 } })
+	})
+
+	it('shows Continuer l’examen when the ready exam is already open and hides the card otherwise', async () => {
+		getHome.mockResolvedValue(makeHome({
+			gamification,
+			examReady: { lessonId: 3, title: 'Unit 2 — Food', open: true },
+		}))
+
+		const wrapper = mountHome()
+		await flushPromises()
+
+		expect(wrapper.find('.home-view__exam-action').text()).toBe('Continuer l’examen')
+
+		getHome.mockResolvedValue(makeHome({
+			gamification,
+			examReady: null,
+			dueToday: 0,
+			newAvailable: 0,
+			currentLesson: null,
+			upToDate: true,
+		}))
+
+		const other = mountHome()
+		await flushPromises()
+
+		expect(other.find('.home-view__exam-card').exists()).toBe(false)
+		expect(other.find('.home-view__up-to-date').text()).toBe('Tout est à jour. À demain !')
+		expect(other.find('.gamification-header').exists()).toBe(true)
 	})
 })

@@ -44,6 +44,7 @@ class AnswerGrader {
 		$value = mb_strtolower($value, 'UTF-8');
 		$value = strtr($value, self::ACCENT_MAP);
 		$value = str_replace(['’', '‘', '`', '´'], "'", $value);
+		$value = str_replace(['–', '—', '−'], '-', $value);
 		$value = preg_replace('/\s+/u', ' ', $value) ?? $value;
 		$value = trim($value);
 		$value = preg_replace('/[.!?…]+$/u', '', $value) ?? $value;

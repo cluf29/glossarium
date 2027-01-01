@@ -12,6 +12,7 @@ import type {
 	AnswerInput,
 	AnswerResult,
 	ApiError,
+	ExamStart,
 	HomeSummary,
 	ImportResult,
 	LessonDetail,
@@ -139,6 +140,13 @@ export function getHome(): Promise<HomeSummary> {
 
 export function createSession(): Promise<SessionStart> {
 	return apiPost<SessionStart, Record<string, never>>('/sessions', {})
+}
+
+export function createExam(lessonId: number): Promise<ExamStart> {
+	return apiPost<ExamStart, Record<string, never>>(
+		`/lessons/${encodeURIComponent(String(lessonId))}/exam`,
+		{},
+	)
 }
 
 export function getSession(id: number): Promise<SessionState> {

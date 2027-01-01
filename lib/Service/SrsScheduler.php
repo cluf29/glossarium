@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\Glossarium\Service;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use DateTimeZone;
 use InvalidArgumentException;
 
@@ -36,6 +37,15 @@ class SrsScheduler {
 	 */
 	public function today(): string {
 		return (new DateTimeImmutable('now'))->format('Y-m-d');
+	}
+
+	/**
+	 * Local date (YYYY-MM-DD) of a stored UTC moment, in the same timezone
+	 * used by today().
+	 */
+	public function localDate(DateTimeInterface $moment): string {
+		$instant = DateTimeImmutable::createFromInterface($moment);
+		return $instant->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d');
 	}
 
 	public function intervalForBox(int $box): int {

@@ -5,7 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0 — 2027-01-01
+
+First complete release: lesson exam, dictation and gamification.
+
+### Added
+
+- **Lesson exam** — validate a lesson: every word of the lesson (up to 30),
+  writing exercises only (dictation + FR→EN typing), pass at ≥ 80 % first
+  try; a passed lesson is marked validated; a failed attempt can be retried
+  the next day. Wrong words fall back to box 1 due tomorrow; correct ones
+  keep their schedule.
+- **Dictation** — the English word is read aloud (speech synthesis) and
+  typed; never displayed; French hint; still playable without TTS.
+- **Gamification** — XP, 12 levels, daily streak (best streak), badges,
+  mascot Coco, varied encouragements, animations and an optional success
+  sound; everything is derived server-side (no new table).
+- **API additions** (backward compatible with 0.1.x):
+  `POST /api/v1/lessons/{id}/exam`, exam sessions (`kind=exam`), `dictation`
+  questions (`spokenText`), `gamification` and `examReady` on `/home`,
+  `lesson.exam` on `/progress`, `xpGained` and `gamification` on session
+  summaries; additive migration (`glossarium_session`: `kind`, `lesson_id`,
+  `score_total`, `score_correct`, `passed`).
 
 ## 0.1.0 — 2027-01-01
 

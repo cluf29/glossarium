@@ -75,6 +75,56 @@ class EntityDefaultsTest extends TestCase {
 		$this->assertSame([], $session->getQueue());
 	}
 
+	public function testSessionMarksExamFieldsIncludingZeroScoreAndPassedAsUpdated(): void {
+		$session = new Session();
+		$session->setKind(Session::KIND_EXAM);
+		$session->setLessonId(3);
+		$session->setScoreTotal(0);
+		$session->setScoreCorrect(0);
+		$session->setPassed(0);
+
+		$updated = $session->getUpdatedFields();
+		$this->assertArrayHasKey('kind', $updated);
+		$this->assertArrayHasKey('lessonId', $updated);
+		$this->assertArrayHasKey('scoreTotal', $updated);
+		$this->assertArrayHasKey('scoreCorrect', $updated);
+		$this->assertArrayHasKey('passed', $updated);
+		$this->assertSame('exam', $session->getKind());
+		$this->assertSame(3, $session->getLessonId());
+		$this->assertSame(0, $session->getScoreTotal());
+		$this->assertSame(0, $session->getScoreCorrect());
+		$this->assertSame(0, $session->getPassed());
+	}
+
+	public function testSessionRoundTripFromRowAndSerializationDefaultsToDaily(): void {
+		$session = Session::fromRow([
+			'id' => 4,
+			'user_id' => 'fils',
+			'kind' => 'daily',
+			'started_at' => '2027-01-15 10:00:00',
+			'finished_at' => null,
+			'queue' => '[]',
+		]);
+
+		$this->assertSame(Session::KIND_DAILY, $session->getKind());
+		$this->assertSame([], $session->getUpdatedFields());
+		$serialized = $session->jsonSerialize();
+		$this->assertSame('daily', $serialized['kind']);
+		$this->assertNull($serialized['lessonId']);
+		$this->assertNull($serialized['scoreTotal']);
+		$this->assertNull($serialized['scoreCorrect']);
+		$this->assertNull($serialized['passed']);
+
+		$legacy = Session::fromRow([
+			'id' => 5,
+			'user_id' => 'fils',
+			'started_at' => '2027-01-15 10:00:00',
+			'finished_at' => null,
+			'queue' => '[]',
+		]);
+		$this->assertSame('daily', $legacy->jsonSerialize()['kind']);
+	}
+
 	public function testLessonAndWordMarkZeroSortOrderAsUpdated(): void {
 		$lesson = new Lesson();
 		$lesson->setSortOrder(0);

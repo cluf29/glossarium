@@ -15,6 +15,12 @@ const routes: RouteRecordRaw[] = [
 	{ path: '/', redirect: { name: 'learn' } },
 	{ path: '/learn', name: 'learn', component: HomeView },
 	{ path: '/learn/quiz', name: 'quiz', component: QuizView },
+	{
+		path: '/learn/exam/:lessonId(\\d+)',
+		name: 'exam',
+		component: QuizView,
+		props: route => ({ examLessonId: Number(route.params.lessonId) }),
+	},
 	{ path: '/learn/lessons', name: 'learn-lessons', component: MyLessonsView },
 	{ path: '/learn/words', name: 'learn-words', component: MyWordsView },
 	{ path: '/lessons', name: 'lessons', component: LessonsView },

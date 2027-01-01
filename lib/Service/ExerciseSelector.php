@@ -29,6 +29,7 @@ use OCA\Glossarium\Db\Word;
 class ExerciseSelector {
 	public const EXERCISE_QCM = 'qcm';
 	public const EXERCISE_TYPING = 'typing';
+	public const EXERCISE_DICTATION = 'dictation';
 	public const OPTION_COUNT = 4;
 
 	private ?Closure $shuffle;

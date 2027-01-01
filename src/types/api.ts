@@ -82,9 +82,11 @@ export interface ApiError {
 
 export type BoxCounts = Record<number, number>
 
-export type ExerciseKind = 'qcm' | 'typing'
+export type ExerciseKind = 'qcm' | 'typing' | 'dictation'
 
 export type QuestionDirection = 'en_fr' | 'fr_en'
+
+export type SessionKind = 'daily' | 'exam'
 
 export interface QuestionOption {
 	wordId: number
@@ -96,9 +98,43 @@ export interface QuizQuestion {
 	exercise: ExerciseKind
 	direction: QuestionDirection
 	prompt: string
+	// Dictation only: canonical English word handed to the TTS engine, never
+	// displayed on screen.
+	spokenText?: string
 	options?: QuestionOption[]
 	index: number
 	total: number
+}
+
+export interface GamificationBadge {
+	id: string
+	title: string
+	emoji: string
+	unlocked: boolean
+}
+
+export interface GamificationSnapshot {
+	xp: number
+	level: number
+	levelName: string
+	levelMinXp: number
+	nextLevelXp: number | null
+	streak: number
+	bestStreak: number
+	daysActive: number
+	sessionsFinished: number
+	lessonsValidated: number
+	badges: GamificationBadge[]
+}
+
+export interface ExamSummary {
+	lessonId: number | null
+	lessonTitle: string | null
+	percent: number
+	required: number
+	passPercent: number
+	passed: boolean
+	alreadyValidated: boolean
 }
 
 export interface SessionSummary {
@@ -109,6 +145,15 @@ export interface SessionSummary {
 		sourceText: string
 		targetText: string
 	}>
+	xpGained?: number
+	gamification?: GamificationSnapshot
+	exam?: ExamSummary
+}
+
+export interface ExamInfo {
+	passPercent: number
+	required: number
+	total: number
 }
 
 export interface SessionStart {
@@ -116,12 +161,23 @@ export interface SessionStart {
 	question: QuizQuestion | null
 }
 
+export interface ExamStart {
+	sessionId: number
+	lessonId: number
+	lessonTitle: string
+	question: QuizQuestion | null
+	exam: ExamInfo
+}
+
 export interface SessionState {
 	sessionId: number
+	kind?: SessionKind
 	finished: boolean
 	question: QuizQuestion | null
 	index: number
 	total: number
+	lessonId?: number | null
+	lessonTitle?: string | null
 	summary?: SessionSummary
 }
 
@@ -145,6 +201,12 @@ export interface HomeCurrentLesson {
 	total: number
 }
 
+export interface ExamReady {
+	lessonId: number
+	title: string
+	open: boolean
+}
+
 export interface HomeSummary {
 	dueToday: number
 	newAvailable: number
@@ -159,6 +221,23 @@ export interface HomeSummary {
 	}
 	openSession: SessionState | null
 	upToDate: boolean
+	examReady?: ExamReady | null
+	gamification?: GamificationSnapshot
+}
+
+export interface LessonExamStatus {
+	unlocked: boolean
+	open: boolean
+	validated: boolean
+	validatedAt: string | null
+	attempts: number
+	lastPercent: number | null
+	lastAttemptAt: string | null
+	bestPercent: number | null
+	canRetry: boolean
+	retryFrom: string | null
+	required: number
+	passPercent: number
 }
 
 export interface LessonProgress {
@@ -170,6 +249,7 @@ export interface LessonProgress {
 	dueToday: number
 	mastered: number
 	byBox: BoxCounts
+	exam?: LessonExamStatus
 }
 
 export interface ProgressSummary {

@@ -19,6 +19,11 @@
 		</div>
 
 		<template v-else-if="home">
+			<template v-if="home.gamification">
+				<MascotBubble :message="cocoMessage" class="home-view__mascot" />
+				<GamificationHeader :gamification="home.gamification" class="home-view__gamification" />
+			</template>
+
 			<section class="home-view__card">
 				<h2 class="home-view__card-title">{{ t('glossarium', 'Aujourd’hui') }}</h2>
 
@@ -69,6 +74,20 @@
 				</p>
 			</section>
 
+			<section v-if="home.examReady" class="home-view__card home-view__exam-card">
+				<h2 class="home-view__card-title">{{ t('glossarium', 'Examen prêt') }}</h2>
+				<p class="home-view__exam-title">{{ home.examReady.title }}</p>
+				<p class="home-view__exam-hint">
+					{{ t('glossarium', 'Tu connais tous les mots de cette leçon : passe l’examen pour la valider !') }}
+				</p>
+				<router-link
+					:to="{ name: 'exam', params: { lessonId: home.examReady.lessonId } }"
+					class="home-view__start home-view__exam-action"
+				>
+					{{ home.examReady.open ? t('glossarium', 'Continuer l’examen') : t('glossarium', 'Passer l’examen') }}
+				</router-link>
+			</section>
+
 			<nav class="home-view__links" :aria-label="t('glossarium', 'Mes listes')">
 				<router-link :to="{ name: 'learn-lessons' }" class="home-view__link">
 					{{ t('glossarium', 'Mes leçons') }}
@@ -84,8 +103,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { translate as t } from '@nextcloud/l10n'
+import GamificationHeader from '@/components/GamificationHeader.vue'
+import MascotBubble from '@/components/MascotBubble.vue'
 import { getHome } from '@/api/client'
 import { errorMessage } from '@/utils/errorMessage'
+import { mascotMessage, streakCheer } from '@/utils/encouragements'
 import type { HomeSummary } from '@/types/api'
 
 const home = ref<HomeSummary | null>(null)
@@ -97,6 +119,21 @@ const showWork = computed(() => {
 		return false
 	}
 	return home.value.openSession !== null || !home.value.upToDate
+})
+
+const cocoMessage = computed(() => {
+	const gamification = home.value?.gamification
+	if (!gamification) {
+		return mascotMessage('home', 0)
+	}
+	if (gamification.streak >= 2) {
+		return streakCheer(gamification.streak)
+	}
+	if (showWork.value) {
+		const seed = (home.value?.dueToday ?? 0) + (home.value?.newAvailable ?? 0)
+		return mascotMessage('session', seed)
+	}
+	return mascotMessage('home', gamification.daysActive + gamification.sessionsFinished)
 })
 
 const startLabel = computed(() => {
@@ -192,6 +229,14 @@ async function load(): Promise<void> {
 	cursor: pointer;
 }
 
+.home-view__mascot {
+	margin-bottom: 0.75rem;
+}
+
+.home-view__gamification {
+	margin-bottom: 1rem;
+}
+
 .home-view__card {
 	display: flex;
 	flex-direction: column;
@@ -201,6 +246,26 @@ async function load(): Promise<void> {
 	border-radius: var(--border-radius-large, 16px);
 	background: var(--color-main-background);
 	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+.home-view__exam-card {
+	margin-top: 1rem;
+}
+
+.home-view__exam-title {
+	margin: 0;
+	font-size: 1.15rem;
+	font-weight: 700;
+}
+
+.home-view__exam-hint {
+	margin: 0;
+	color: var(--color-text-maxcontrast);
+	font-size: 0.95rem;
+}
+
+.home-view__exam-action {
+	align-self: flex-start;
 }
 
 .home-view__card-title {

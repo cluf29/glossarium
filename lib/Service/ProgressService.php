@@ -23,6 +23,8 @@ class ProgressService {
 		private readonly ProgressMapper $progressMapper,
 		private readonly SrsScheduler $srsScheduler,
 		private readonly SessionService $sessionService,
+		private readonly ExamService $examService,
+		private readonly GamificationService $gamificationService,
 	) {
 	}
 
@@ -33,6 +35,7 @@ class ProgressService {
 		$today ??= $this->srsScheduler->today();
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$progressByWord = $this->indexProgress($this->progressMapper->findByUser($userId));
+		$examStatuses = $this->examService->getExamStatuses($userId, $library, $progressByWord, $today);
 
 		$lessons = [];
 		$totals = [
@@ -52,7 +55,9 @@ class ProgressService {
 				'lessonId' => $lessonId,
 				'title' => $lesson->getTitle(),
 				'role' => $role,
-			], $summary);
+			], $summary, [
+				'exam' => $examStatuses[$lessonId] ?? [],
+			]);
 
 			$totals['total'] += $summary['total'];
 			$totals['seen'] += $summary['seen'];
@@ -71,7 +76,8 @@ class ProgressService {
 
 	/**
 	 * Home screen summary: due today, new words available in the current
-	 * lesson, current lesson (seen/total), totals and any open session.
+	 * lesson, current lesson (seen/total), totals, any open daily session,
+	 * the first ready exam and the gamification snapshot.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -127,6 +133,31 @@ class ProgressService {
 
 		$openSession = $this->sessionService->getOpenSessionState($userId);
 
+		$examStatuses = $this->examService->getExamStatuses($userId, $library, $progressByWord, $today);
+		$examReady = null;
+		foreach ($library['lessons'] as $lesson) {
+			$lessonId = (int)$lesson->getId();
+			$status = $examStatuses[$lessonId] ?? null;
+			if ($status === null) {
+				continue;
+			}
+			if (($status['unlocked'] ?? false) !== true) {
+				continue;
+			}
+			if (($status['validated'] ?? false) !== false) {
+				continue;
+			}
+			if (($status['canRetry'] ?? false) !== true) {
+				continue;
+			}
+			$examReady = [
+				'lessonId' => $lessonId,
+				'title' => (string)$lesson->getTitle(),
+				'open' => (bool)($status['open'] ?? false),
+			];
+			break;
+		}
+
 		return [
 			'dueToday' => $dueToday,
 			'newAvailable' => $newAvailable,
@@ -141,6 +172,8 @@ class ProgressService {
 			],
 			'openSession' => $openSession,
 			'upToDate' => $dueToday === 0 && $newAvailable === 0,
+			'examReady' => $examReady,
+			'gamification' => $this->gamificationService->getSnapshot($userId, $today),
 		];
 	}
 

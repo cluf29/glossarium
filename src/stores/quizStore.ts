@@ -4,17 +4,20 @@
  *
  * Quiz session state. The queue lives server-side: this store is a small
  * "question -> answer -> feedback -> next" loop that survives a reload
- * because POST /sessions resumes the user's open session.
+ * because POST /sessions resumes the user's open daily session and
+ * POST /lessons/{id}/exam resumes the lesson's open exam.
  */
 
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { translate as t } from '@nextcloud/l10n'
-import { createSession, getLesson, listLessons, submitAnswer } from '@/api/client'
+import { createExam, createSession, getLesson, listLessons, submitAnswer } from '@/api/client'
 import { errorMessage } from '@/utils/errorMessage'
-import type { QuizQuestion, SessionSummary, Word } from '@/types/api'
+import type { ExamInfo, QuizQuestion, SessionSummary, Word } from '@/types/api'
 
 export type QuizPhase = 'idle' | 'loading' | 'question' | 'feedback' | 'summary' | 'empty' | 'error'
+
+export type QuizMode = 'daily' | 'exam'
 
 export interface QuizFeedback {
 	correct: boolean
@@ -23,6 +26,7 @@ export interface QuizFeedback {
 
 export const useQuizStore = defineStore('quiz', () => {
 	const phase = ref<QuizPhase>('idle')
+	const mode = ref<QuizMode>('daily')
 	const sessionId = ref<number | null>(null)
 	const question = ref<QuizQuestion | null>(null)
 	const feedback = ref<QuizFeedback | null>(null)
@@ -31,6 +35,8 @@ export const useQuizStore = defineStore('quiz', () => {
 	const submitting = ref(false)
 	const answeredWordIds = ref<number[]>([])
 	const wordsById = ref<Record<number, Word>>({})
+	const lessonTitle = ref<string | null>(null)
+	const exam = ref<ExamInfo | null>(null)
 
 	let pendingNext: QuizQuestion | null = null
 	let pendingSummary: SessionSummary | null = null
@@ -48,6 +54,7 @@ export const useQuizStore = defineStore('quiz', () => {
 
 	function reset(): void {
 		phase.value = 'idle'
+		mode.value = 'daily'
 		sessionId.value = null
 		question.value = null
 		feedback.value = null
@@ -56,6 +63,8 @@ export const useQuizStore = defineStore('quiz', () => {
 		submitting.value = false
 		answeredWordIds.value = []
 		wordsById.value = {}
+		lessonTitle.value = null
+		exam.value = null
 		pendingNext = null
 		pendingSummary = null
 	}
@@ -92,6 +101,28 @@ export const useQuizStore = defineStore('quiz', () => {
 			void loadWords()
 		} catch (e) {
 			error.value = errorMessage(e, t('glossarium', 'Impossible de démarrer le quiz'))
+			phase.value = 'error'
+		}
+	}
+
+	async function startExam(lessonId: number): Promise<void> {
+		reset()
+		mode.value = 'exam'
+		phase.value = 'loading'
+		try {
+			const started = await createExam(lessonId)
+			sessionId.value = started.sessionId
+			lessonTitle.value = started.lessonTitle
+			exam.value = started.exam
+			if (started.question === null) {
+				phase.value = 'empty'
+				return
+			}
+			question.value = started.question
+			phase.value = 'question'
+			void loadWords()
+		} catch (e) {
+			error.value = errorMessage(e, t('glossarium', 'Impossible de démarrer l’examen'))
 			phase.value = 'error'
 		}
 	}
@@ -149,6 +180,7 @@ export const useQuizStore = defineStore('quiz', () => {
 
 	return {
 		phase,
+		mode,
 		sessionId,
 		question,
 		feedback,
@@ -157,10 +189,13 @@ export const useQuizStore = defineStore('quiz', () => {
 		submitting,
 		answeredWordIds,
 		wordsById,
+		lessonTitle,
+		exam,
 		isRetryQuestion,
 		currentWord,
 		reset,
 		start,
+		startExam,
 		answer,
 		next,
 	}
