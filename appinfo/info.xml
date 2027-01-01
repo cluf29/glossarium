@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
+
+    <id>glossarium</id>
+    <name>Glossarium</name>
+    <summary>English-French vocabulary learning with spaced repetition</summary>
+    <description><![CDATA[
+# Glossarium
+
+Nextcloud app for learning English-French vocabulary: lessons, practice, and
+spaced repetition that checks previously learned words are still known.
+    ]]></description>
+
+    <version>0.1.0</version>
+    <licence>agpl</licence>
+
+    <author>Lucas</author>
+
+    <namespace>Glossarium</namespace>
+
+    <category>education</category>
+
+    <bugs>https://github.com/cluf29/glossarium/issues</bugs>
+    <repository type="git">https://github.com/cluf29/glossarium.git</repository>
+
+    <dependencies>
+        <nextcloud min-version="34" max-version="35"/>
+        <php min-version="8.2"/>
+    </dependencies>
+
+    <navigations>
+        <navigation>
+            <name>Glossarium</name>
+            <route>glossarium.page.index</route>
+            <icon>app.svg</icon>
+            <order>50</order>
+        </navigation>
+    </navigations>
+</info>

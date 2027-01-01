@@ -20,6 +20,10 @@ build/
 *.log
 *.bak
 
+# Tests
+.phpunit.cache/
+coverage/
+
 # IDE / OS
 .idea/
 *.iml
