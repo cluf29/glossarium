@@ -191,6 +191,35 @@ class GamificationServiceTest extends TestCase {
 		$this->assertSame(60, $this->service->xpFromHistory($sessions, $reviews));
 	}
 
+	public function testXpDoesNotDoubleCountJournalRowsKeptAfterFailedExamReset(): void {
+		$dailyBefore = $this->session(1, '2027-01-10T08:00:00+00:00');
+		$failedExam = $this->session(2, '2027-01-11T09:00:00+00:00', Session::KIND_EXAM, 3, 0, 2, 1);
+		$dailyAfterReset = $this->session(3, '2027-01-12T08:00:00+00:00');
+		$reviews = [
+			$this->review(1, 1, 'ok'),
+			$this->review(2, 1, 'ok'),
+			// Same journal row counted twice must still count once.
+			$this->review(2, 1, 'ok'),
+			$this->review(2, 2, 'wrong'),
+			$this->review(3, 1, 'ok'),
+			$this->review(3, 2, 'ok'),
+		];
+
+		$snapshot = $this->service->buildSnapshot(
+			[$dailyBefore, $failedExam, $dailyAfterReset],
+			$reviews,
+			0,
+			'2027-01-12',
+		);
+
+		$sum = $this->service->xpGained(1, false, false)
+			+ $this->service->xpGained(1, true, false)
+			+ $this->service->xpGained(2, false, false);
+		$this->assertSame(80, $sum);
+		$this->assertSame($sum, $snapshot['xp']);
+		$this->assertSame(0, $snapshot['lessonsValidated']);
+	}
+
 	public function testXpLegacySessionWithoutKindStillCountsAsDaily(): void {
 		$session = new Session();
 		$session->setId(1);

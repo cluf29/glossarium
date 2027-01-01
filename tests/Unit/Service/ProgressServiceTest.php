@@ -52,9 +52,18 @@ class ProgressServiceTest extends TestCase {
 	/**
 	 * @return array<string, mixed>
 	 */
-	private function examStatus(bool $unlocked, bool $validated, int $required, ?bool $canRetry = null, bool $open = false): array {
+	private function examStatus(
+		bool $unlocked,
+		bool $validated,
+		int $required,
+		?bool $canRetry = null,
+		bool $open = false,
+		bool $locked = false,
+		?string $retryFrom = null,
+	): array {
 		return [
 			'unlocked' => $unlocked,
+			'locked' => $locked,
 			'open' => $open,
 			'validated' => $validated,
 			'validatedAt' => $validated ? '2027-01-08T17:12:00+00:00' : null,
@@ -62,8 +71,8 @@ class ProgressServiceTest extends TestCase {
 			'lastPercent' => $validated ? 100 : null,
 			'lastAttemptAt' => $validated ? '2027-01-08T17:12:00+00:00' : null,
 			'bestPercent' => $validated ? 100 : null,
-			'canRetry' => $canRetry ?? $unlocked,
-			'retryFrom' => null,
+			'canRetry' => $canRetry ?? ($unlocked && !$locked),
+			'retryFrom' => $retryFrom,
 			'required' => $required,
 			'passPercent' => 80,
 		];
@@ -424,5 +433,175 @@ class ProgressServiceTest extends TestCase {
 			'title' => 'Unit 1',
 			'open' => false,
 		], $home['examReady']);
+	}
+
+	public function testGetHomeLockedNextLessonHasNoCurrentLessonAndGateOnSeenLesson(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(1, 2, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+		$this->examService->method('getExamStatuses')->willReturn([
+			1 => $this->examStatus(true, false, 1, true, false, false),
+			2 => $this->examStatus(true, false, 1, false, false, true),
+		]);
+		$this->gamificationService->method('getSnapshot')->willReturn($this->gamificationSnapshot());
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertNull($home['currentLesson']);
+		$this->assertSame(0, $home['newAvailable']);
+		$this->assertSame([
+			'lessonId' => 1,
+			'title' => 'Unit 1',
+			'open' => false,
+			'canRetry' => true,
+			'retryFrom' => null,
+		], $home['gate']);
+		$this->assertSame([
+			'lessonId' => 1,
+			'title' => 'Unit 1',
+			'open' => false,
+		], $home['examReady']);
+	}
+
+	public function testGetHomeOpensNextLessonOncePreviousExamValidated(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2)],
+		];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(1, 2, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+		$this->examService->method('getExamStatuses')->willReturn([
+			1 => $this->examStatus(true, true, 1, true, false, false),
+			2 => $this->examStatus(false, false, 1, false, false, false),
+		]);
+		$this->gamificationService->method('getSnapshot')->willReturn($this->gamificationSnapshot());
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame([
+			'id' => 2,
+			'title' => 'Unit 2',
+			'role' => 'owner',
+			'seen' => 0,
+			'total' => 1,
+		], $home['currentLesson']);
+		$this->assertSame(1, $home['newAvailable']);
+		$this->assertNull($home['gate']);
+		$this->assertNull($home['examReady']);
+	}
+
+	public function testGetHomeGateReportsOpenExam(): void {
+		$lessons = [$this->lesson(1, 'Unit 1', 'fils', 0)];
+		$wordsByLesson = [1 => [$this->word(1, 1), $this->word(2, 1)]];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(1, 2, '2027-02-01'),
+			$this->progress(2, 2, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+		$this->examService->method('getExamStatuses')->willReturn([
+			1 => $this->examStatus(true, false, 2, true, true, false),
+		]);
+		$this->gamificationService->method('getSnapshot')->willReturn($this->gamificationSnapshot());
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame([
+			'lessonId' => 1,
+			'title' => 'Unit 1',
+			'open' => true,
+			'canRetry' => true,
+			'retryFrom' => null,
+		], $home['gate']);
+		$this->assertSame([
+			'lessonId' => 1,
+			'title' => 'Unit 1',
+			'open' => true,
+		], $home['examReady']);
+		$this->assertNull($home['currentLesson']);
+	}
+
+	public function testGetHomeGateReportsSameDayFailureRetryFromTomorrow(): void {
+		$lessons = [$this->lesson(1, 'Unit 1', 'fils', 0)];
+		$wordsByLesson = [1 => [$this->word(1, 1)]];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(1, 2, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+		$this->examService->method('getExamStatuses')->willReturn([
+			1 => $this->examStatus(true, false, 1, false, false, false, '2027-01-16'),
+		]);
+		$this->gamificationService->method('getSnapshot')->willReturn($this->gamificationSnapshot());
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame([
+			'lessonId' => 1,
+			'title' => 'Unit 1',
+			'open' => false,
+			'canRetry' => false,
+			'retryFrom' => '2027-01-16',
+		], $home['gate']);
+		$this->assertNull($home['examReady']);
+	}
+
+	public function testGetHomeAfterFailedExamResetPointsToFailedLessonAndNullGate(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1), $this->word(2, 1)],
+			2 => [$this->word(3, 2)],
+		];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		// Lesson 1 progress was removed by the failed exam; lesson 2 is intact.
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(3, 2, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+		$this->examService->method('getExamStatuses')->willReturn([
+			1 => $this->examStatus(false, false, 2, false, false, false),
+			2 => $this->examStatus(true, false, 1, false, false, true),
+		]);
+		$this->gamificationService->method('getSnapshot')->willReturn($this->gamificationSnapshot());
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame([
+			'id' => 1,
+			'title' => 'Unit 1',
+			'role' => 'owner',
+			'seen' => 0,
+			'total' => 2,
+		], $home['currentLesson']);
+		$this->assertSame(2, $home['newAvailable']);
+		$this->assertNull($home['gate']);
+		$this->assertNull($home['examReady']);
+		$this->assertSame(1, $home['totals']['seen']);
+		$this->assertFalse($home['upToDate']);
 	}
 }

@@ -1,5 +1,7 @@
 # Glossarium
 
+[![CI](https://github.com/cluf29/glossarium/actions/workflows/ci.yml/badge.svg?branch=public)](https://github.com/cluf29/glossarium/actions/workflows/ci.yml)
+
 Nextcloud app for learning English–French vocabulary with spaced repetition.
 A parent builds lessons (typed by hand or pasted from a school vocabulary
 list) and shares the notebook with a child's Nextcloud account; the child

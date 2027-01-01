@@ -111,4 +111,14 @@ class ExamControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 		$this->assertStringContainsString('Réessaie demain', $response->getData()['error']);
 	}
+
+	public function testCreateLockedLessonReturns400(): void {
+		$this->service->method('startExam')
+			->willThrowException(new ValidationException('Réussis d\'abord l\'examen de la leçon précédente'));
+
+		$response = $this->controller()->create(2);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('Réussis d\'abord l\'examen de la leçon précédente', $response->getData()['error']);
+	}
 }

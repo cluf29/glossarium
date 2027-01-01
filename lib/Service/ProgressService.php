@@ -76,8 +76,9 @@ class ProgressService {
 
 	/**
 	 * Home screen summary: due today, new words available in the current
-	 * lesson, current lesson (seen/total), totals, any open daily session,
-	 * the first ready exam and the gamification snapshot.
+	 * open lesson, current lesson (seen/total), totals, any open daily
+	 * session, the first ready exam, the exam gate and the gamification
+	 * snapshot.
 	 *
 	 * @return array<string, mixed>
 	 */
@@ -85,6 +86,7 @@ class ProgressService {
 		$today ??= $this->srsScheduler->today();
 		$library = $this->libraryService->getAccessibleLibrary($userId);
 		$progressByWord = $this->indexProgress($this->progressMapper->findByUser($userId));
+		$examStatuses = $this->examService->getExamStatuses($userId, $library, $progressByWord, $today);
 
 		$dueToday = 0;
 		$seenTotal = 0;
@@ -97,6 +99,7 @@ class ProgressService {
 		foreach ($library['lessons'] as $lesson) {
 			$lessonId = (int)$lesson->getId();
 			$words = $library['wordsByLesson'][$lessonId] ?? [];
+			$locked = (bool)($examStatuses[$lessonId]['locked'] ?? false);
 			$wordsTotal += count($words);
 			$lessonSeen = 0;
 			foreach ($words as $word) {
@@ -118,7 +121,7 @@ class ProgressService {
 				}
 			}
 
-			if ($currentLesson === null && $lessonSeen < count($words)) {
+			if ($currentLesson === null && !$locked && $lessonSeen < count($words)) {
 				$role = $lesson->getOwnerUserId() === $userId ? LessonService::ROLE_OWNER : LessonService::ROLE_SHARED;
 				$currentLesson = [
 					'id' => $lessonId,
@@ -133,7 +136,37 @@ class ProgressService {
 
 		$openSession = $this->sessionService->getOpenSessionState($userId);
 
-		$examStatuses = $this->examService->getExamStatuses($userId, $library, $progressByWord, $today);
+		$gate = null;
+		foreach ($library['lessons'] as $lesson) {
+			$lessonId = (int)$lesson->getId();
+			$status = $examStatuses[$lessonId] ?? null;
+			if ($status === null) {
+				continue;
+			}
+			if (($status['unlocked'] ?? false) !== true) {
+				continue;
+			}
+			if (($status['locked'] ?? false) === true) {
+				continue;
+			}
+			if (($status['validated'] ?? false) !== false) {
+				continue;
+			}
+			$canRetry = (bool)($status['canRetry'] ?? false);
+			$retryFrom = null;
+			if (!$canRetry) {
+				$retryFrom = (string)($status['retryFrom'] ?? $this->srsScheduler->addDays($today, 1));
+			}
+			$gate = [
+				'lessonId' => $lessonId,
+				'title' => (string)$lesson->getTitle(),
+				'open' => (bool)($status['open'] ?? false),
+				'canRetry' => $canRetry,
+				'retryFrom' => $retryFrom,
+			];
+			break;
+		}
+
 		$examReady = null;
 		foreach ($library['lessons'] as $lesson) {
 			$lessonId = (int)$lesson->getId();
@@ -142,6 +175,9 @@ class ProgressService {
 				continue;
 			}
 			if (($status['unlocked'] ?? false) !== true) {
+				continue;
+			}
+			if (($status['locked'] ?? false) === true) {
 				continue;
 			}
 			if (($status['validated'] ?? false) !== false) {
@@ -173,6 +209,7 @@ class ProgressService {
 			'openSession' => $openSession,
 			'upToDate' => $dueToday === 0 && $newAvailable === 0,
 			'examReady' => $examReady,
+			'gate' => $gate,
 			'gamification' => $this->gamificationService->getSnapshot($userId, $today),
 		];
 	}
