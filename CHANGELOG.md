@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 1.0.1 — 2027-01-01
+
+Security hardening after the first security audit.
+
+### Security
+
+- Bounded thought-parenthesis expansion in the answer grader: a word with
+  several `(...)` groups could grow exponentially; the expansion now stops at
+  64 variants (and 8 groups).
+- Rejected answers longer than 500 characters before normalisation.
+
+### Changed
+
+- Deduplicated `@nextcloud/l10n` (now 3.5.0 only, matching `@nextcloud/vue`).
+- Hardened `.gitignore` with keystores, archives and database dumps.
+
 ## 1.0.0 — 2027-01-01
 
 First complete release: lesson exam, dictation and gamification.

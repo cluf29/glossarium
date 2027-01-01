@@ -19,6 +19,15 @@ namespace OCA\Glossarium\Service;
  * with parenthesised groups rendered optional.
  */
 class AnswerGrader {
+	/**
+	 * Hard caps on optional-parentheses expansion. Each group doubles the
+	 * number of variants (2^N), so a malicious or malformed source text with
+	 * many `(...)` would otherwise hang the worker / exhaust memory. Beyond
+	 * these caps the segment is returned literally (no expansion).
+	 */
+	private const MAX_PARENTHESES_GROUPS = 8;
+	private const MAX_PARENTHESES_VARIANTS = 64;
+
 	private const ACCENT_MAP = [
 		'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a',
 		'ā' => 'a', 'ă' => 'a', 'ą' => 'a',
@@ -136,6 +145,15 @@ class AnswerGrader {
 	 * @return list<string>
 	 */
 	private function expandParentheses(string $segment): array {
+		$groups = substr_count($segment, '(');
+		if (
+			$groups > self::MAX_PARENTHESES_GROUPS
+			|| ($groups > 0 && (1 << $groups) > self::MAX_PARENTHESES_VARIANTS)
+		) {
+			// Too many optional groups: keep the segment literally instead of
+			// expanding 2^N combinations.
+			return [$this->cleanSpaces($segment)];
+		}
 		if (preg_match('/\(([^()]*)\)/u', $segment, $match, PREG_OFFSET_CAPTURE) !== 1) {
 			return [$this->cleanSpaces($segment)];
 		}

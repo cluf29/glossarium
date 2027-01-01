@@ -80,6 +80,30 @@ class AnswerGraderTest extends TestCase {
 		$this->assertContains('the big red cat', $multi);
 	}
 
+	public function testAcceptedAnswersDoesNotExplodeOnManyParentheses(): void {
+		$source = str_repeat('(a)', 30) . ' test';
+		$accepted = $this->grader->acceptedAnswers($source);
+
+		// Beyond the caps the segment is kept literally: one variant, no 2^30 blowup.
+		$this->assertCount(1, $accepted);
+		$this->assertSame($this->grader->normalize($source), $accepted[0]);
+		$this->assertTrue($this->grader->gradeTyping($source, $source));
+	}
+
+	public function testAcceptedAnswersStopsExpandingAtVariantCap(): void {
+		$six = '(a) (b) (c) (d) (e) (f)';
+		$sixVariants = $this->grader->acceptedAnswers($six);
+		// 2^6 combinations minus the empty one.
+		$this->assertCount(63, $sixVariants);
+		$this->assertContains('a b c d e f', $sixVariants);
+		$this->assertContains('f', $sixVariants);
+
+		$seven = '(a) (b) (c) (d) (e) (f) (g)';
+		$sevenVariants = $this->grader->acceptedAnswers($seven);
+		$this->assertCount(1, $sevenVariants);
+		$this->assertSame($this->grader->normalize($seven), $sevenVariants[0]);
+	}
+
 	public function testAcceptedAnswersNormalisesAlternativesAndDeduplicates(): void {
 		$this->assertSame(
 			['ecole', 'school'],

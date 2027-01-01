@@ -986,6 +986,65 @@ class SessionServiceTest extends TestCase {
 		$this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 123], self::TODAY);
 	}
 
+	public function testAnswerTooLongIsRejected(): void {
+		$session = $this->session(5, 'fils', [$this->typingItem(1)]);
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(1)], [1 => [$this->word(1, 1, 'apple', 'pomme')]]);
+		$this->sessionMapper->expects($this->never())->method('update');
+		$this->progressMapper->expects($this->never())->method('findByUserAndWord');
+		$this->reviewMapper->expects($this->never())->method('insert');
+
+		$this->expectException(ValidationException::class);
+		$this->expectExceptionMessage('La réponse est trop longue');
+		$this->service->answer(
+			'fils',
+			5,
+			['wordId' => 1, 'answer' => str_repeat('a', SessionService::MAX_ANSWER_LENGTH + 1)],
+			self::TODAY,
+		);
+	}
+
+	public function testAnswerTooLongMultibyteIsRejected(): void {
+		$session = $this->session(5, 'fils', [$this->typingItem(1)]);
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(1)], [1 => [$this->word(1, 1, 'apple', 'pomme')]]);
+		$this->sessionMapper->expects($this->never())->method('update');
+
+		$this->expectException(ValidationException::class);
+		$this->expectExceptionMessage('La réponse est trop longue');
+		$this->service->answer(
+			'fils',
+			5,
+			['wordId' => 1, 'answer' => str_repeat('é', SessionService::MAX_ANSWER_LENGTH + 1)],
+			self::TODAY,
+		);
+	}
+
+	public function testAnswerAtMaxLengthIsStillGraded(): void {
+		$session = $this->session(5, 'fils', [$this->typingItem(1)]);
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(1)], [1 => [$this->word(1, 1, 'apple', 'pomme')]]);
+		$this->allowSessionUpdate();
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn(null);
+		$this->progressMapper->method('insert')->willReturnCallback(static fn (Progress $p): Progress => $p);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->reviewMapper->method('insert')->willReturnCallback(static fn (Review $r): Review => $r);
+		$this->reviewMapper->method('findBySession')->with(5)->willReturn([
+			$this->review(1, 'wrong', 'typing', 0, 1),
+		]);
+		$this->sessionMapper->method('findFinishedExamsByUser')->willReturn([]);
+
+		$result = $this->service->answer(
+			'fils',
+			5,
+			['wordId' => 1, 'answer' => str_repeat('é', SessionService::MAX_ANSWER_LENGTH)],
+			self::TODAY,
+		);
+
+		$this->assertFalse($result['correct']);
+		$this->assertSame('apple', $result['expected']);
+	}
+
 	public function testAnswerOnFinishedSessionIsRejected(): void {
 		$session = $this->session(5, 'fils', [], new DateTime('2027-01-15T09:00:00+00:00'));
 		$this->sessionMapper->method('find')->with(5)->willReturn($session);
