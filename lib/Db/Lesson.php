@@ -38,7 +38,7 @@ class Lesson extends Entity implements JsonSerializable {
 	protected ?string $description = null;
 	protected ?string $sourceLang = null;
 	protected ?string $targetLang = null;
-	protected int $sortOrder = 0;
+	protected ?int $sortOrder = null;
 	protected ?DateTime $createdAt = null;
 	protected ?DateTime $updatedAt = null;
 
@@ -61,7 +61,7 @@ class Lesson extends Entity implements JsonSerializable {
 			'description' => $this->getDescription(),
 			'sourceLang' => $this->getSourceLang(),
 			'targetLang' => $this->getTargetLang(),
-			'sortOrder' => $this->getSortOrder(),
+			'sortOrder' => $this->getSortOrder() ?? 0,
 			'createdAt' => $this->getCreatedAt()?->format(DateTime::ATOM),
 			'updatedAt' => $this->getUpdatedAt()?->format(DateTime::ATOM),
 		];

@@ -37,11 +37,13 @@ use OCP\DB\Types;
 class Progress extends Entity implements JsonSerializable {
 	protected ?string $userId = null;
 	protected ?int $wordId = null;
-	protected int $box = 1;
+	// Nullable defaults avoid Entity::setter() skipping the field from INSERT
+	// when the first value happens to be 1 or 0 (counters, box).
+	protected ?int $box = null;
 	protected ?string $dueDate = null;
 	protected ?DateTime $lastReviewedAt = null;
-	protected int $correctCount = 0;
-	protected int $wrongCount = 0;
+	protected ?int $correctCount = null;
+	protected ?int $wrongCount = null;
 	protected ?DateTime $createdAt = null;
 
 	public function __construct() {
@@ -62,11 +64,11 @@ class Progress extends Entity implements JsonSerializable {
 			'id' => $this->getId(),
 			'userId' => $this->getUserId(),
 			'wordId' => $this->getWordId(),
-			'box' => $this->getBox(),
+			'box' => $this->getBox() ?? 0,
 			'dueDate' => $this->getDueDate(),
 			'lastReviewedAt' => $this->getLastReviewedAt()?->format(DateTime::ATOM),
-			'correctCount' => $this->getCorrectCount(),
-			'wrongCount' => $this->getWrongCount(),
+			'correctCount' => $this->getCorrectCount() ?? 0,
+			'wrongCount' => $this->getWrongCount() ?? 0,
 			'createdAt' => $this->getCreatedAt()?->format(DateTime::ATOM),
 		];
 	}

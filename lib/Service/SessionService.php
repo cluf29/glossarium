@@ -21,6 +21,8 @@ use OCA\Glossarium\Db\Word;
 use OCA\Glossarium\Exception\NotFoundException;
 use OCA\Glossarium\Exception\ValidationException;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\IDBConnection;
+use Throwable;
 
 /**
  * Server-side quiz session engine. The remaining queue lives in the session
@@ -39,6 +41,7 @@ class SessionService {
 		private readonly QuizComposer $quizComposer,
 		private readonly AnswerGrader $answerGrader,
 		private readonly SrsScheduler $srsScheduler,
+		private readonly IDBConnection $db,
 	) {
 	}
 
@@ -187,7 +190,6 @@ class SessionService {
 
 		$answeredBefore = $this->reviewMapper->countBySession($sessionId);
 		$isRetry = (bool)($item['is_retry'] ?? false);
-		$this->recordAnswer($userId, $sessionId, $word, $exercise, $isRetry, $correct, $today);
 
 		array_shift($queue);
 		if (!$correct && !$isRetry) {
@@ -195,13 +197,25 @@ class SessionService {
 			$retry['is_retry'] = true;
 			$queue[] = $retry;
 		}
-		$session->setQueue($queue);
-		$finished = false;
-		if ($queue === []) {
-			$session->setFinishedAt($this->now());
-			$finished = true;
+		$finished = $queue === [];
+
+		// The review, the progress update and the depiled session commit or
+		// roll back together so a failure never leaves a partial answer state.
+		$this->db->beginTransaction();
+		try {
+			$this->recordAnswer($userId, $sessionId, $word, $exercise, $isRetry, $correct, $today);
+			$session->setQueue($queue);
+			if ($finished) {
+				$session->setFinishedAt($this->now());
+			}
+			$session = $this->sessionMapper->update($session);
+			$this->db->commit();
+		} catch (Throwable $e) {
+			if ($this->db->inTransaction()) {
+				$this->db->rollBack();
+			}
+			throw $e;
 		}
-		$session = $this->sessionMapper->update($session);
 
 		$next = $finished
 			? null
@@ -373,6 +387,17 @@ class SessionService {
 			$dueDate = null;
 		}
 
+		$review = new Review();
+		$review->setUserId($userId);
+		$review->setWordId($wordId);
+		$review->setSessionId($sessionId);
+		$review->setReviewedAt($now);
+		$review->setResult($correct ? 'ok' : 'wrong');
+		$review->setExercise($exercise);
+		$review->setBoxBefore($boxBefore);
+		$review->setBoxAfter($boxAfter);
+		$this->reviewMapper->insert($review);
+
 		if ($progress === null) {
 			$progress = new Progress();
 			$progress->setUserId($userId);
@@ -390,21 +415,10 @@ class SessionService {
 				$progress->setDueDate($dueDate);
 			}
 			$progress->setLastReviewedAt($now);
-			$progress->setCorrectCount($progress->getCorrectCount() + ($correct ? 1 : 0));
-			$progress->setWrongCount($progress->getWrongCount() + ($correct ? 0 : 1));
+			$progress->setCorrectCount(($progress->getCorrectCount() ?? 0) + ($correct ? 1 : 0));
+			$progress->setWrongCount(($progress->getWrongCount() ?? 0) + ($correct ? 0 : 1));
 			$this->progressMapper->update($progress);
 		}
-
-		$review = new Review();
-		$review->setUserId($userId);
-		$review->setWordId($wordId);
-		$review->setSessionId($sessionId);
-		$review->setReviewedAt($now);
-		$review->setResult($correct ? 'ok' : 'wrong');
-		$review->setExercise($exercise);
-		$review->setBoxBefore($boxBefore);
-		$review->setBoxAfter($boxAfter);
-		$this->reviewMapper->insert($review);
 	}
 
 	/**

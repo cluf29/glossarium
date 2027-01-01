@@ -27,6 +27,7 @@ use OCA\Glossarium\Service\QuizComposer;
 use OCA\Glossarium\Service\SessionService;
 use OCA\Glossarium\Service\SrsScheduler;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -37,6 +38,7 @@ class SessionServiceTest extends TestCase {
 	private ProgressMapper&MockObject $progressMapper;
 	private ReviewMapper&MockObject $reviewMapper;
 	private LibraryService&MockObject $libraryService;
+	private IDBConnection&MockObject $db;
 	private SessionService $service;
 
 	protected function setUp(): void {
@@ -44,6 +46,7 @@ class SessionServiceTest extends TestCase {
 		$this->progressMapper = $this->createMock(ProgressMapper::class);
 		$this->reviewMapper = $this->createMock(ReviewMapper::class);
 		$this->libraryService = $this->createMock(LibraryService::class);
+		$this->db = $this->createMock(IDBConnection::class);
 		$scheduler = new SrsScheduler();
 		$composer = new QuizComposer(
 			new ExerciseSelector(static fn (array $items): array => $items),
@@ -57,6 +60,7 @@ class SessionServiceTest extends TestCase {
 			$composer,
 			new AnswerGrader(),
 			$scheduler,
+			$this->db,
 		);
 	}
 
@@ -455,6 +459,9 @@ class SessionServiceTest extends TestCase {
 		$this->allowSessionUpdate();
 		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn(null);
 		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->expects($this->once())->method('commit');
+		$this->db->expects($this->never())->method('rollBack');
 
 		$insertedProgress = null;
 		$this->progressMapper->expects($this->once())->method('insert')
@@ -549,9 +556,73 @@ class SessionServiceTest extends TestCase {
 		$this->assertSame('2027-01-16', $insertedProgress->getDueDate());
 		$this->assertSame(0, $insertedProgress->getCorrectCount());
 		$this->assertSame(1, $insertedProgress->getWrongCount());
+		$this->assertArrayHasKey('box', $insertedProgress->getUpdatedFields());
+		$this->assertArrayHasKey('correctCount', $insertedProgress->getUpdatedFields());
+		$this->assertArrayHasKey('wrongCount', $insertedProgress->getUpdatedFields());
 		$this->assertSame('wrong', $insertedReview->getResult());
 		$this->assertSame(0, $insertedReview->getBoxBefore());
 		$this->assertSame(1, $insertedReview->getBoxAfter());
+		$this->assertArrayHasKey('boxBefore', $insertedReview->getUpdatedFields());
+		$this->assertArrayHasKey('boxAfter', $insertedReview->getUpdatedFields());
+	}
+
+	public function testFirstEverAnswerInsertsReviewWithBoxBeforeZeroWithoutFailing(): void {
+		$session = $this->session(5, 'fils', [$this->typingItem(1)]);
+		$words = [$this->word(1, 1, 'apple', 'pomme')];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(1)], [1 => $words]);
+		$this->allowSessionUpdate();
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn(null);
+		$this->progressMapper->expects($this->once())->method('insert')
+			->willReturnCallback(static fn (Progress $p): Progress => $p);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->reviewMapper->method('findBySession')->with(5)->willReturn([
+			$this->review(1, 'ok', 'typing', 0, 1),
+		]);
+		$capturedReview = null;
+		$this->reviewMapper->expects($this->once())->method('insert')
+			->willReturnCallback(function (Review $review) use (&$capturedReview): Review {
+				$capturedReview = $review;
+				return $review;
+			});
+
+		$result = $this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 'apple'], self::TODAY);
+
+		$this->assertTrue($result['correct']);
+		$this->assertInstanceOf(Review::class, $capturedReview);
+		$this->assertSame(0, $capturedReview->getBoxBefore());
+		$this->assertSame(1, $capturedReview->getBoxAfter());
+		$updatedFields = $capturedReview->getUpdatedFields();
+		$this->assertArrayHasKey('boxBefore', $updatedFields);
+		$this->assertArrayHasKey('boxAfter', $updatedFields);
+	}
+
+	public function testAnswerRollsBackAndSkipsProgressWhenReviewInsertFails(): void {
+		$session = $this->session(5, 'fils', [$this->qcmItem(1, [1, 2])]);
+		$words = [
+			$this->word(1, 1, 'apple', 'pomme'),
+			$this->word(2, 1, 'cat', 'chat'),
+		];
+		$this->sessionMapper->method('find')->with(5)->willReturn($session);
+		$this->givenLibrary([$this->lesson(1)], [1 => $words]);
+		$this->progressMapper->method('findByUserAndWord')->with('fils', 1)->willReturn(null);
+		$this->reviewMapper->method('countBySession')->with(5)->willReturn(0);
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->method('inTransaction')->willReturn(true);
+		$this->db->expects($this->once())->method('rollBack');
+		$this->db->expects($this->never())->method('commit');
+		$this->reviewMapper->expects($this->once())->method('insert')
+			->willThrowException(new \RuntimeException('insert failed'));
+		$this->progressMapper->expects($this->never())->method('insert');
+		$this->progressMapper->expects($this->never())->method('update');
+		$this->sessionMapper->expects($this->never())->method('update');
+
+		try {
+			$this->service->answer('fils', 5, ['wordId' => 1, 'answer' => 1], self::TODAY);
+			$this->fail('The insert failure must be propagated');
+		} catch (\RuntimeException $e) {
+			$this->assertSame('insert failed', $e->getMessage());
+		}
 	}
 
 	public function testAnswerWrongResetsExistingBoxThreeToBoxOne(): void {

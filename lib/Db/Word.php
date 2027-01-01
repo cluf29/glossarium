@@ -36,7 +36,7 @@ class Word extends Entity implements JsonSerializable {
 	protected ?string $targetText = null;
 	protected ?string $exampleSource = null;
 	protected ?string $exampleTarget = null;
-	protected int $sortOrder = 0;
+	protected ?int $sortOrder = null;
 	protected ?DateTime $createdAt = null;
 
 	public function __construct() {
@@ -57,7 +57,7 @@ class Word extends Entity implements JsonSerializable {
 			'targetText' => $this->getTargetText(),
 			'exampleSource' => $this->getExampleSource(),
 			'exampleTarget' => $this->getExampleTarget(),
-			'sortOrder' => $this->getSortOrder(),
+			'sortOrder' => $this->getSortOrder() ?? 0,
 			'createdAt' => $this->getCreatedAt()?->format(DateTime::ATOM),
 		];
 	}

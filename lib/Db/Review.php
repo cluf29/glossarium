@@ -41,8 +41,11 @@ class Review extends Entity implements JsonSerializable {
 	protected ?DateTime $reviewedAt = null;
 	protected ?string $result = null;
 	protected ?string $exercise = null;
-	protected int $boxBefore = 0;
-	protected int $boxAfter = 0;
+	// Nullable on purpose: Entity::setter() skips markFieldUpdated() when the
+	// new value equals the current one, so a 0 default would omit box_before
+	// from the INSERT for the first answer (box_before = 0, never seen).
+	protected ?int $boxBefore = null;
+	protected ?int $boxAfter = null;
 
 	public function __construct() {
 		$this->addType('userId', Types::STRING);
@@ -64,8 +67,8 @@ class Review extends Entity implements JsonSerializable {
 			'reviewedAt' => $this->getReviewedAt()?->format(DateTime::ATOM),
 			'result' => $this->getResult(),
 			'exercise' => $this->getExercise(),
-			'boxBefore' => $this->getBoxBefore(),
-			'boxAfter' => $this->getBoxAfter(),
+			'boxBefore' => $this->getBoxBefore() ?? 0,
+			'boxAfter' => $this->getBoxAfter() ?? 0,
 		];
 	}
 }

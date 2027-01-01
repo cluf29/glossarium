@@ -31,7 +31,8 @@ class Session extends Entity implements JsonSerializable {
 	protected ?string $userId = null;
 	protected ?DateTime $startedAt = null;
 	protected ?DateTime $finishedAt = null;
-	protected array $queue = [];
+	// Nullable so setting an empty queue still marks the JSON column as updated.
+	protected ?array $queue = null;
 
 	public function __construct() {
 		$this->addType('userId', Types::STRING);
@@ -46,7 +47,7 @@ class Session extends Entity implements JsonSerializable {
 			'userId' => $this->getUserId(),
 			'startedAt' => $this->getStartedAt()?->format(DateTime::ATOM),
 			'finishedAt' => $this->getFinishedAt()?->format(DateTime::ATOM),
-			'queue' => $this->getQueue(),
+			'queue' => $this->getQueue() ?? [],
 		];
 	}
 }
