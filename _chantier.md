@@ -32,6 +32,10 @@ id app Nextcloud `glossarium`.
 - Décision 2027-01-01 : développement propre d'une app Nextcloud (le fork de
   Recall est écarté : UI sans français, pas de notion de leçon séquencée,
   code d'un mois, bus factor 1).
+- Dépôt GitHub `cluf29/glossarium` créé le 2027-01-01 (public, AGPL-3.0,
+  branche `main` = LICENSE) ; remote local `github` + helper credential
+  configurés ; le code sera poussé sur une branche `public` (sans docs
+  internes).
 - Modèle d'app Nextcloud : `~/projets/cave-a-vin/vinarium/` (PHP 8.2+ /
   Vue 3, API REST `/api/v1/`, PHPUnit + Vitest).
 - Instance d'essai : `nextcloud_home` (`nextcloud.my-vth.ch`, NC 34.x).

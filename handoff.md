@@ -18,8 +18,11 @@
   services, import, partage, contrôleurs, tests PHPUnit).
 - **Lexique MORE! Unit 1-3** : `99-sensitive/lexique-more-8e-unit1-3.md` —
   hors dépôt (contenu Cambridge) ; retiré de l'historique git avant push.
-- **En attente de Lucas** : photos des unités suivantes du manuel ; dépôt
-  GitHub `cluf29/glossarium` à créer (token à autoriser) au moment de publier.
+- **GitHub** : dépôt `cluf29/glossarium` créé le 2027-01-01 (public,
+  AGPL-3.0, main) ; remote `github` + helper credential configurés dans le
+  clone local ; le code sera poussé sur une branche `public` (sans docs
+  internes).
+- **En attente de Lucas** : photos des unités suivantes du manuel.
 
 ### Handoffs précédents
 
