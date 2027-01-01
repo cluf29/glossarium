@@ -71,9 +71,9 @@ GLOSSARIUM_PASSWORD='<app-password>' python3 scripts/import-program.py \
 ```
 
 Le script est idempotent : il réutilise une leçon du même titre, ne réimporte
-que les mots absents (comparaison `sourceText` + `targetText`) et le partage
-est idempotent côté serveur. Relancer la commande après mise à jour du
-programme n'ajoute que les nouveautés.
+que les mots absents (comparaison `sourceText` + `targetText`) et ne recrée pas
+un partage déjà existant (vérifié via `GET /shares`). Relancer la commande
+après mise à jour du programme n'ajoute que les nouveautés.
 
 ## Rollback
 

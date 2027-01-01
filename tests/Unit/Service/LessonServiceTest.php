@@ -110,6 +110,9 @@ class LessonServiceTest extends TestCase {
 		$this->assertSame([1, 2, 3], array_column($lessons, 'id'));
 		$this->assertSame(['owner', 'owner', 'shared'], array_column($lessons, 'role'));
 		$this->assertSame([5, 0, 2], array_column($lessons, 'wordCount'));
+		$this->assertSame('papa', $lessons[0]['ownerUserId']);
+		$this->assertSame('papa', $lessons[1]['ownerUserId']);
+		$this->assertArrayNotHasKey('ownerUserId', $lessons[2]);
 	}
 
 	public function testListLessonsIgnoresSelfShareRow(): void {
@@ -138,6 +141,7 @@ class LessonServiceTest extends TestCase {
 		$lesson = $this->service->getLesson('papa', 1);
 
 		$this->assertSame(1, $lesson['id']);
+		$this->assertSame('papa', $lesson['ownerUserId']);
 		$this->assertSame('owner', $lesson['role']);
 		$this->assertSame(2, $lesson['wordCount']);
 		$this->assertSame([10, 11], array_column($lesson['words'], 'id'));
@@ -189,6 +193,7 @@ class LessonServiceTest extends TestCase {
 		$lesson = $this->service->getLesson('fils', 1);
 
 		$this->assertSame('shared', $lesson['role']);
+		$this->assertArrayNotHasKey('ownerUserId', $lesson);
 		$this->assertSame(1, $lesson['wordCount']);
 	}
 

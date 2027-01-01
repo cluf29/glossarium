@@ -23,6 +23,7 @@ use OCP\IUserManager;
  */
 class ShareService {
 	public const MAX_USER_ID_LENGTH = 64;
+	public const SHARE_ERROR = 'Impossible de partager le carnet avec cet utilisateur';
 
 	public function __construct(
 		private readonly ShareMapper $shareMapper,
@@ -46,11 +47,12 @@ class ShareService {
 	/**
 	 * Grants read access on the caller's notebook to another Nextcloud user.
 	 *
-	 * Idempotent: sharing with an already granted user returns the existing
-	 * entry instead of failing or inserting a duplicate.
+	 * An unknown target and an already existing share are rejected with the
+	 * same generic error so the response does not reveal whether an account
+	 * exists. The target's display name is not returned either.
 	 *
-	 * @return array{userId: string, displayName: string, createdAt: ?string}
-	 * @throws ValidationException on invalid input or unknown user
+	 * @return array{userId: string, createdAt: ?string}
+	 * @throws ValidationException on invalid input, unknown target or duplicate share
 	 */
 	public function addShare(string $ownerUserId, string $sharedUserId): array {
 		$ownerUserId = trim($ownerUserId);
@@ -68,12 +70,12 @@ class ShareService {
 			throw new ValidationException('Impossible de partager le carnet avec soi-même');
 		}
 		if (!$this->userManager->userExists($sharedUserId)) {
-			throw new ValidationException('Utilisateur introuvable');
+			throw new ValidationException(self::SHARE_ERROR);
 		}
 
 		$existing = $this->shareMapper->findOneByPair($ownerUserId, $sharedUserId);
 		if ($existing !== null) {
-			return $this->toEntry($existing);
+			throw new ValidationException(self::SHARE_ERROR);
 		}
 
 		$share = new Share();
@@ -82,7 +84,10 @@ class ShareService {
 		$share->setCreatedAt(new DateTime('now', new DateTimeZone('UTC')));
 		$share = $this->shareMapper->insert($share);
 
-		return $this->toEntry($share);
+		return [
+			'userId' => (string)$share->getSharedUserId(),
+			'createdAt' => $share->getCreatedAt()?->format(DateTime::ATOM),
+		];
 	}
 
 	/**

@@ -79,20 +79,11 @@ class ExamComposer {
 	/**
 	 * A word is dictation-eligible when it is a single token, has no
 	 * alternative markers or optional parentheses, contains at least one
-	 * letter and is at least 2 characters long.
+	 * letter and is at least 2 characters long. Single definition lives in
+	 * ExerciseSelector.
 	 */
 	public function isDictationEligible(string $sourceText): bool {
-		$value = trim($sourceText);
-		if (mb_strlen($value, 'UTF-8') < 2) {
-			return false;
-		}
-		if (preg_match('/\s/u', $value) === 1) {
-			return false;
-		}
-		if (preg_match('/[\/;(),]/u', $value) === 1) {
-			return false;
-		}
-		return preg_match('/\p{L}/u', $value) === 1;
+		return ExerciseSelector::isDictationEligible($sourceText);
 	}
 
 	/**

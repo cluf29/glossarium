@@ -86,6 +86,7 @@ class ShareServiceTest extends TestCase {
 
 	public function testAddShareRejectsUnknownUser(): void {
 		$this->userManager->method('userExists')->with('nobody')->willReturn(false);
+		$this->userManager->expects($this->never())->method('getDisplayName');
 		$this->shareMapper->expects($this->never())->method('findOneByPair');
 		$this->shareMapper->expects($this->never())->method('insert');
 
@@ -93,28 +94,30 @@ class ShareServiceTest extends TestCase {
 			$this->service->addShare('papa', 'nobody');
 			$this->fail('Unknown user should be rejected');
 		} catch (ValidationException $e) {
-			$this->assertStringContainsString('introuvable', $e->getMessage());
+			$this->assertSame(ShareService::SHARE_ERROR, $e->getMessage());
+			$this->assertStringNotContainsString('introuvable', $e->getMessage());
 		}
 	}
 
-	public function testAddShareIsIdempotent(): void {
+	public function testAddShareRejectsExistingShareWithSameErrorAsUnknownUser(): void {
 		$existing = $this->share(5, 'papa', 'fils');
 		$this->userManager->method('userExists')->with('fils')->willReturn(true);
 		$this->shareMapper->method('findOneByPair')->with('papa', 'fils')->willReturn($existing);
-		$this->userManager->method('getDisplayName')->with('fils')->willReturn('Fils');
+		$this->userManager->expects($this->never())->method('getDisplayName');
 		$this->shareMapper->expects($this->never())->method('insert');
 
-		$entry = $this->service->addShare('papa', '  fils  ');
-
-		$this->assertSame('fils', $entry['userId']);
-		$this->assertSame('Fils', $entry['displayName']);
-		$this->assertSame('2027-01-01T10:00:00+00:00', $entry['createdAt']);
+		try {
+			$this->service->addShare('papa', '  fils  ');
+			$this->fail('Existing share should be rejected');
+		} catch (ValidationException $e) {
+			$this->assertSame(ShareService::SHARE_ERROR, $e->getMessage());
+		}
 	}
 
 	public function testAddShareTrimsAndInserts(): void {
 		$this->userManager->method('userExists')->with('fils')->willReturn(true);
 		$this->shareMapper->method('findOneByPair')->with('papa', 'fils')->willReturn(null);
-		$this->userManager->method('getDisplayName')->with('fils')->willReturn('Fils');
+		$this->userManager->expects($this->never())->method('getDisplayName');
 		$inserted = null;
 		$this->shareMapper->expects($this->once())->method('insert')->willReturnCallback(
 			function (Share $share) use (&$inserted): Share {
@@ -127,9 +130,10 @@ class ShareServiceTest extends TestCase {
 		$before = new DateTime('now', new DateTimeZone('UTC'));
 		$entry = $this->service->addShare('papa', '  fils  ');
 
+		$this->assertSame(['userId', 'createdAt'], array_keys($entry));
 		$this->assertSame('fils', $entry['userId']);
-		$this->assertSame('Fils', $entry['displayName']);
 		$this->assertNotNull($entry['createdAt']);
+		$this->assertArrayNotHasKey('displayName', $entry);
 		$this->assertInstanceOf(Share::class, $inserted);
 		$this->assertSame('papa', $inserted->getOwnerUserId());
 		$this->assertSame('fils', $inserted->getSharedUserId());

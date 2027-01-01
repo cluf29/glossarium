@@ -17,7 +17,7 @@
 			<ul v-else-if="shares.length > 0" class="share-dialog__list">
 				<li v-for="share in shares" :key="share.userId" class="share-dialog__item">
 					<div class="share-dialog__who">
-						<strong>{{ share.displayName }}</strong>
+						<strong>{{ share.displayName || share.userId }}</strong>
 						<span class="share-dialog__userId">{{ share.userId }}</span>
 					</div>
 					<NcButton

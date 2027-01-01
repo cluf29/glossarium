@@ -87,7 +87,7 @@ describe('ShareDialog', () => {
 
 	it('shows the server message when adding fails', async () => {
 		listShares.mockResolvedValue([])
-		addShare.mockRejectedValue({ status: 400, message: 'Utilisateur introuvable' })
+		addShare.mockRejectedValue({ status: 400, message: 'Impossible de partager le carnet avec cet utilisateur' })
 
 		const wrapper = mount(ShareDialog, { props: { open: true } })
 		await flushPromises()
@@ -96,7 +96,7 @@ describe('ShareDialog', () => {
 		await buttonsByText(wrapper, 'Ajouter')[0].trigger('click')
 		await flushPromises()
 
-		expect(wrapper.find('.share-dialog__error').text()).toBe('Utilisateur introuvable')
+		expect(wrapper.find('.share-dialog__error').text()).toBe('Impossible de partager le carnet avec cet utilisateur')
 	})
 
 	it('removes a share', async () => {
