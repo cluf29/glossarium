@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "v1.1 : verrou d'examen (tâche current/0001) + CI/Dependabot (current/0002) en cours"
+prochaine_action: "Recette E2E du verrou d'examen (tâche current/0001) puis test par Lucas de la v1.1.0"
 maj: 2027-01-01
 session:
 ---
@@ -98,9 +98,13 @@ id app Nextcloud `glossarium`.
   durci) ; **v1.0.1** publiée. Historique du dépôt Android **réécrit** le
   2027-01-01 (note keystore et identifiants réels retirés, force-push, tags
   réécrits, releases intactes) ; CI/Dependabot → tâche `current/0002`.
-- **v1.1 (en cours)** : verrou d'examen — réussir l'examen d'une leçon pour
-  débloquer la suivante ; échec = leçon remise à zéro à refaire (tâche
-  `current/0001`, décisions Lucas du 2027-01-01).
+- **v1.1.0 (2027-01-01)** : **verrou d'examen** — réussir l'examen d'une
+  leçon pour débloquer la suivante ; échec = leçon remise à zéro à refaire ;
+  la révision (mots dus) n'est jamais bloquée. Serveur `fd4917f`/`f03d63f`
+  (403 tests PHPUnit, 96 Vitest), déployé sur `nextcloud_home`, release
+  `v1.1.0` + tarball ; Android 1.1.0 (`d7420c9`, 143 tests JVM, versionCode
+  4, `glossarium-v1.1.0.apk`). CI GitHub Actions + Dependabot en place
+  (`ab63a62`, run vert sur `public`). Tâche `current/0001`.
 
 ## Références
 

@@ -27,7 +27,9 @@ déjà tout cela — s'en servir de modèle.
 
 ## À faire
 
-- [ ] Fichiers créés et validés localement (commandes du job `test` vertes,
-      YAML valide).
-- [ ] Commit sur `main` puis synchronisation sur la branche `public`.
-- [ ] Vérifier que le premier run GitHub Actions passe.
+- [x] Fichiers créés et validés localement (commandes du job `test` vertes,
+      YAML valide) — `ab63a62`.
+- [x] Commit sur `main` puis synchronisation sur la branche `public`.
+- [x] Premier run GitHub Actions vert (`public` `cd542fa`, 2027-01-01) —
+      correctif `composer audit --locked` (`fed83bb`). Dependabot actif :
+      majeures ignorées (`f861a58`), 6 PR majeures fermées.

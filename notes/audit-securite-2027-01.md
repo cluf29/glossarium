@@ -91,8 +91,8 @@ Aucun.
    ramassage (GC) côté GitHub — sans référence de branche ni de tag.
 2. **CI / Dependabot sur l'app Nextcloud** (F14) — tâche `current/0002`.
 3. F2, F3, F5-F8, F10, F12-F13 — constats faibles notés sans correction.
-4. `.github/workflows/ci.yml` + `dependabot.yml` en cours (tâche
-   `current/0002`).
+4. `.github/workflows/ci.yml` + `dependabot.yml` en place (tâche
+   `current/0002`, `ab63a62`) ; premier run vert sur `public` le 2027-01-01.
 
 ## Conclusion (3 lignes)
 

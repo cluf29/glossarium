@@ -36,11 +36,13 @@ de relaisser faire les unités ratées ».
 
 - [x] Serveur : `ExamGate`, `QuizComposer`, `SessionService`, `ExamService`,
       `ProgressService` + tests PHPUnit (`fd4917f`, 403 tests).
-- [ ] Web : Accueil (carte verrou / `gate`, « Réessaie demain »),
+- [x] Web : Accueil (carte verrou / `gate`, « Réessaie demain »),
       MyLessonsView (leçon verrouillée), écran de résultat d'examen (échec =
-      refaire la leçon) + Vitest.
-- [ ] Android : mêmes écrans (`gate`, `locked`, échec = refaire la leçon),
-      parses tolérants + tests JVM, version 1.1.0 (versionCode 4).
-- [ ] Version serveur 1.1.0, CHANGELOG, déploiement `nextcloud_home`,
-      release GitHub (tarball) + APK Android 1.1.0.
-- [ ] Recette E2E du parcours verrouillé.
+      refaire la leçon) + Vitest (`911536c`, 95 tests → 96 avec la règle
+      « la révision reste lançable sous verrou »).
+- [x] Android : mêmes écrans (`gate`, `locked`, échec = refaire la leçon),
+      parses tolérants + tests JVM, version 1.1.0 (versionCode 4)
+      (`d7420c9`, 143 tests).
+- [x] Version serveur 1.1.0 (`f03d63f`), CHANGELOG, déploiement
+      `nextcloud_home`, release GitHub `v1.1.0` + APK Android `v1.1.0`.
+- [ ] Recette E2E du parcours verrouillé (en cours).
