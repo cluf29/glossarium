@@ -23,7 +23,9 @@ id app Nextcloud `glossarium`.
   exercices, et surtout des **rappels réguliers des mots passés** (répétition
   espacée).
 - Lexique de départ transcrit des photos :
-  `01-context/2027-01-01-lexique-more-8e-unit1-3.md` (Unit 1-3, à relire).
+  `99-sensitive/lexique-more-8e-unit1-3.md` (Unit 1-3, à relire) — **hors
+  dépôt** (contenu éditorial Cambridge, jamais publié ; entrée via l'écran
+  Import de l'app).
 - Décision 2027-01-01 : développement propre d'une app Nextcloud (le fork de
   Recall est écarté : UI sans français, pas de notion de leçon séquencée,
   code d'un mois, bus factor 1).
@@ -32,10 +34,14 @@ id app Nextcloud `glossarium`.
 - Instance d'essai : `nextcloud_home` (`nextcloud.my-vth.ch`, NC 34.x).
 - État de l'art (app Nextcloud de vocabulaire / SRS) :
   `notes/2027-01-01-etat-art-apps-nextcloud.md` et
-  `notes/2027-01-01-verification-candidats.md` — **Recall** (AGPL-3.0, FSRS-6,
-  partage parent→enfant, import CSV/Anki, NC 31–35, publié) est la base la plus
-  saine pour un fork ; manque l'i18n FR et une bibliothèque EN→FR.
-  Vocabulary Trainer : licence GPL/AGPL contradictoire, pas de partage.
+  `notes/2027-01-01-verification-candidats.md` — Recall (AGPL-3.0, FSRS-6)
+  était le seul candidat crédible au fork ; écarté (UI sans français, pas de
+  leçon séquencée, code d'un mois, bus factor 1). Vocabulary Trainer :
+  licence contradictoire, pas de partage.
+- Cadrage v1 (proposé, à valider) : `06-decisions/2027-01-01-cadrage-v1.md` —
+  modèle 6 tables, Leitner 5 boîtes (1/3/7/16/35 j), session 15 questions
+  (10 dus + 8 nouveaux), QCM EN→FR + saisie FR→EN, partage du carnet au fils,
+  5 étapes.
 
 ## Références
 
