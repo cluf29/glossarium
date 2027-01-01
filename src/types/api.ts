@@ -1,0 +1,184 @@
+/*!
+ * SPDX-FileCopyrightText: 2027 Glossarium contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+export type LessonRole = 'owner' | 'shared'
+
+export interface Word {
+	id: number
+	lessonId: number
+	sourceText: string
+	targetText: string
+	exampleSource: string | null
+	exampleTarget: string | null
+	sortOrder: number
+	createdAt: string | null
+	// Present on lesson detail responses (learner progress for this word).
+	box?: number
+	dueDate?: string | null
+	lastReviewedAt?: string | null
+	correctCount?: number
+	wrongCount?: number
+	seen?: boolean
+}
+
+export interface LessonSummary {
+	id: number
+	ownerUserId: string
+	title: string
+	description: string | null
+	sourceLang: string
+	targetLang: string
+	sortOrder: number
+	createdAt: string | null
+	updatedAt: string | null
+	role: LessonRole
+	wordCount: number
+}
+
+export interface LessonDetail extends LessonSummary {
+	words: Word[]
+}
+
+export interface LessonInput {
+	title: string
+	description?: string | null
+	sourceLang?: string
+	targetLang?: string
+	sortOrder?: number
+}
+
+export interface WordInput {
+	sourceText: string
+	targetText: string
+	exampleSource?: string | null
+	exampleTarget?: string | null
+	sortOrder?: number
+}
+
+export interface SkippedLine {
+	line: number
+	reason: string
+}
+
+export interface ImportResult {
+	imported: number
+	skipped: SkippedLine[]
+}
+
+export interface ShareEntry {
+	userId: string
+	displayName: string
+	createdAt: string | null
+}
+
+export interface ApiError {
+	status: number
+	message: string
+}
+
+// Learner path: home, quiz sessions and progress
+
+export type BoxCounts = Record<number, number>
+
+export type ExerciseKind = 'qcm' | 'typing'
+
+export type QuestionDirection = 'en_fr' | 'fr_en'
+
+export interface QuestionOption {
+	wordId: number
+	text: string
+}
+
+export interface QuizQuestion {
+	wordId: number
+	exercise: ExerciseKind
+	direction: QuestionDirection
+	prompt: string
+	options?: QuestionOption[]
+	index: number
+	total: number
+}
+
+export interface SessionSummary {
+	total: number
+	firstTryCorrect: number
+	wrongWords: Array<{
+		wordId: number
+		sourceText: string
+		targetText: string
+	}>
+}
+
+export interface SessionStart {
+	sessionId: number | null
+	question: QuizQuestion | null
+}
+
+export interface SessionState {
+	sessionId: number
+	finished: boolean
+	question: QuizQuestion | null
+	index: number
+	total: number
+	summary?: SessionSummary
+}
+
+export interface AnswerInput {
+	wordId: number
+	answer: number | string
+}
+
+export interface AnswerResult {
+	correct: boolean
+	expected: string
+	next: QuizQuestion | null
+	summary?: SessionSummary
+}
+
+export interface HomeCurrentLesson {
+	id: number
+	title: string
+	role: LessonRole
+	seen: number
+	total: number
+}
+
+export interface HomeSummary {
+	dueToday: number
+	newAvailable: number
+	currentLesson: HomeCurrentLesson | null
+	totals: {
+		lessons: number
+		words: number
+		seen: number
+		dueToday: number
+		mastered: number
+		byBox: BoxCounts
+	}
+	openSession: SessionState | null
+	upToDate: boolean
+}
+
+export interface LessonProgress {
+	lessonId: number
+	title: string
+	role: LessonRole
+	total: number
+	seen: number
+	dueToday: number
+	mastered: number
+	byBox: BoxCounts
+}
+
+export interface ProgressSummary {
+	lessons: LessonProgress[]
+	totals: {
+		total: number
+		seen: number
+		dueToday: number
+		mastered: number
+		byBox: BoxCounts
+	}
+}

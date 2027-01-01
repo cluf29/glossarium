@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2027 Glossarium contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+namespace OCA\Glossarium\Tests\Unit\Migration;
+
+use Closure;
+use OCA\Glossarium\Migration\Version000100Date20270101000000;
+use OCP\DB\ISchemaWrapper;
+use OCP\Migration\IOutput;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+class MigrationTest extends TestCase {
+	use SchemaTypenTrait;
+
+	/** @var string[] */
+	private array $createdTables = [];
+	/** @var array<string, array<string, string>> table => [column => type] */
+	private array $columnsPerTable = [];
+	/** @var array<string, list<array{columns: list<string>, unique: bool, name: ?string}>> */
+	private array $indexesPerTable = [];
+
+	private function buildSchemaMock(): ISchemaWrapper&MockObject {
+		$this->createdTables = [];
+		$this->columnsPerTable = [];
+		$this->indexesPerTable = [];
+
+		$schema = $this->createMock(ISchemaWrapper::class);
+		$schema->method('hasTable')->willReturn(false);
+		$schema->method('createTable')->willReturnCallback(function (string $name) {
+			$this->createdTables[] = $name;
+			$this->columnsPerTable[$name] = [];
+			$this->indexesPerTable[$name] = [];
+			return $this->buildTableMock($name);
+		});
+		return $schema;
+	}
+
+	private function buildTableMock(string $tableName): MockObject {
+		$table = $this->createMock(self::tabellenKlasse());
+
+		$table->method('addColumn')->willReturnCallback(
+			function (string $colName, string $type, array $options = []) use ($tableName) {
+				$this->columnsPerTable[$tableName][$colName] = $type;
+				$spalte = self::spaltenKlasse();
+				$column = $this->createMock($spalte);
+				foreach (['setDefault', 'setNotnull', 'setLength', 'setAutoincrement'] as $setter) {
+					if (method_exists($spalte, $setter)) {
+						$column->method($setter)->willReturnSelf();
+					}
+				}
+				return $column;
+			}
+		);
+
+		$table->method('setPrimaryKey')->willReturnSelf();
+
+		$table->method('addIndex')->willReturnCallback(
+			function (array $columns, ?string $name = null) use ($tableName) {
+				$this->indexesPerTable[$tableName][] = [
+					'columns' => $columns,
+					'unique' => false,
+					'name' => $name,
+				];
+				return $this->buildTableMock($tableName);
+			}
+		);
+
+		$table->method('addUniqueIndex')->willReturnCallback(
+			function (array $columns, ?string $name = null) use ($tableName) {
+				$this->indexesPerTable[$tableName][] = [
+					'columns' => $columns,
+					'unique' => true,
+					'name' => $name,
+				];
+				return $this->buildTableMock($tableName);
+			}
+		);
+
+		return $table;
+	}
+
+	private function runMigration(): void {
+		$migration = new Version000100Date20270101000000();
+		$output = $this->createMock(IOutput::class);
+		$schema = $this->buildSchemaMock();
+		$closure = static fn(): ISchemaWrapper => $schema;
+
+		$migration->changeSchema($output, $closure, []);
+	}
+
+	public function testSixTablesCreated(): void {
+		$this->runMigration();
+		$expected = [
+			'glossarium_lesson', 'glossarium_word', 'glossarium_share',
+			'glossarium_progress', 'glossarium_session', 'glossarium_review',
+		];
+		sort($expected);
+		$actual = $this->createdTables;
+		sort($actual);
+		$this->assertSame($expected, $actual);
+	}
+
+	public function testLessonColumns(): void {
+		$this->runMigration();
+		$columns = $this->columnsPerTable['glossarium_lesson'];
+		$this->assertSame('bigint', $columns['id']);
+		$this->assertSame('string', $columns['owner_user_id']);
+		$this->assertSame('string', $columns['title']);
+		$this->assertSame('text', $columns['description']);
+		$this->assertSame('string', $columns['source_lang']);
+		$this->assertSame('string', $columns['target_lang']);
+		$this->assertSame('integer', $columns['sort_order']);
+		$this->assertArrayHasKey('created_at', $columns);
+		$this->assertArrayHasKey('updated_at', $columns);
+	}
+
+	public function testProgressDateAndJsonTypes(): void {
+		$this->runMigration();
+		$this->assertSame('date', $this->columnsPerTable['glossarium_progress']['due_date']);
+		$this->assertSame('json', $this->columnsPerTable['glossarium_session']['queue']);
+	}
+
+	public function testRequiredIndexes(): void {
+		$this->runMigration();
+		$this->assertIndexOnColumns('glossarium_lesson', ['owner_user_id'], false);
+		$this->assertIndexOnColumns('glossarium_word', ['lesson_id'], false);
+		$this->assertIndexOnColumns('glossarium_share', ['shared_user_id'], false);
+		$this->assertIndexOnColumns('glossarium_share', ['owner_user_id', 'shared_user_id'], true);
+		$this->assertIndexOnColumns('glossarium_progress', ['user_id', 'word_id'], true);
+		$this->assertIndexOnColumns('glossarium_progress', ['user_id', 'due_date'], false);
+		$this->assertIndexOnColumns('glossarium_session', ['user_id', 'finished_at'], false);
+		$this->assertIndexOnColumns('glossarium_review', ['user_id', 'word_id'], false);
+		$this->assertIndexOnColumns('glossarium_review', ['user_id', 'reviewed_at'], false);
+	}
+
+	private function assertIndexOnColumns(string $table, array $columns, bool $unique): void {
+		foreach ($this->indexesPerTable[$table] ?? [] as $idx) {
+			if ($idx['columns'] === $columns && $idx['unique'] === $unique) {
+				$this->addToAssertionCount(1);
+				return;
+			}
+		}
+		$this->fail(sprintf(
+			'Expected %sindex on %s(%s), none found',
+			$unique ? 'unique ' : '',
+			$table,
+			implode(',', $columns),
+		));
+	}
+}

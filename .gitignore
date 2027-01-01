@@ -1,0 +1,30 @@
+# Sensitive / local
+99-sensitive/
+secrets/
+.env*
+*.pem
+*.key
+*.kdbx
+id_*
+
+# Node / PHP
+node_modules/
+vendor/
+__pycache__/
+*.py[cod]
+.venv/
+
+# Build
+dist/
+build/
+*.log
+*.bak
+
+# Tests
+.phpunit.cache/
+coverage/
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store

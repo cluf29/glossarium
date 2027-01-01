@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2027 Glossarium contributors
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+namespace OCA\Glossarium\Tests\Unit\Service;
+
+use DateTime;
+use OCA\Glossarium\Db\Lesson;
+use OCA\Glossarium\Db\Progress;
+use OCA\Glossarium\Db\ProgressMapper;
+use OCA\Glossarium\Db\Word;
+use OCA\Glossarium\Service\LibraryService;
+use OCA\Glossarium\Service\ProgressService;
+use OCA\Glossarium\Service\SessionService;
+use OCA\Glossarium\Service\SrsScheduler;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+
+class ProgressServiceTest extends TestCase {
+	private const TODAY = '2027-01-15';
+
+	private LibraryService&MockObject $libraryService;
+	private ProgressMapper&MockObject $progressMapper;
+	private SessionService&MockObject $sessionService;
+	private ProgressService $service;
+
+	protected function setUp(): void {
+		$this->libraryService = $this->createMock(LibraryService::class);
+		$this->progressMapper = $this->createMock(ProgressMapper::class);
+		$this->sessionService = $this->createMock(SessionService::class);
+		$this->service = new ProgressService(
+			$this->libraryService,
+			$this->progressMapper,
+			new SrsScheduler(),
+			$this->sessionService,
+		);
+	}
+
+	private function lesson(int $id, string $title = 'Unit', string $owner = 'papa', int $sortOrder = 0): Lesson {
+		$lesson = new Lesson();
+		$lesson->setId($id);
+		$lesson->setOwnerUserId($owner);
+		$lesson->setTitle($title);
+		$lesson->setSourceLang('en');
+		$lesson->setTargetLang('fr');
+		$lesson->setSortOrder($sortOrder);
+		$lesson->setCreatedAt(new DateTime('2027-01-01T10:00:00+00:00'));
+		$lesson->setUpdatedAt(new DateTime('2027-01-01T10:00:00+00:00'));
+		return $lesson;
+	}
+
+	private function word(int $id, int $lessonId): Word {
+		$word = new Word();
+		$word->setId($id);
+		$word->setLessonId($lessonId);
+		$word->setSourceText('w' . $id);
+		$word->setTargetText('m' . $id);
+		$word->setSortOrder($id);
+		$word->setCreatedAt(new DateTime('2027-01-01T10:00:00+00:00'));
+		return $word;
+	}
+
+	private function progress(int $wordId, int $box, string $dueDate): Progress {
+		$progress = new Progress();
+		$progress->setWordId($wordId);
+		$progress->setBox($box);
+		$progress->setDueDate($dueDate);
+		return $progress;
+	}
+
+	public function testGetProgressSynthesisesByLessonAndTotals(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils'),
+			$this->lesson(2, 'Unit 2', 'maman'),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1), $this->word(2, 1), $this->word(3, 1)],
+			2 => [$this->word(4, 2), $this->word(5, 2)],
+		];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(1, 1, '2027-01-15'),
+			$this->progress(2, 5, '2027-01-10'),
+			$this->progress(4, 2, '2027-01-16'),
+			$this->progress(99, 4, '2027-01-01'), // inaccessible word ignored
+		]);
+
+		$result = $this->service->getProgress('fils', self::TODAY);
+
+		$this->assertSame([
+			[
+				'lessonId' => 1,
+				'title' => 'Unit 1',
+				'role' => 'owner',
+				'total' => 3,
+				'seen' => 2,
+				'dueToday' => 2,
+				'mastered' => 1,
+				'byBox' => [1 => 1, 2 => 0, 3 => 0, 4 => 0, 5 => 1],
+			],
+			[
+				'lessonId' => 2,
+				'title' => 'Unit 2',
+				'role' => 'shared',
+				'total' => 2,
+				'seen' => 1,
+				'dueToday' => 0,
+				'mastered' => 0,
+				'byBox' => [1 => 0, 2 => 1, 3 => 0, 4 => 0, 5 => 0],
+			],
+		], $result['lessons']);
+		$this->assertSame([
+			'total' => 5,
+			'seen' => 3,
+			'dueToday' => 2,
+			'mastered' => 1,
+			'byBox' => [1 => 1, 2 => 1, 3 => 0, 4 => 0, 5 => 1],
+		], $result['totals']);
+	}
+
+	public function testGetProgressWithEmptyLibraryReturnsZeros(): void {
+		$this->libraryService->method('getAccessibleLibrary')
+			->willReturn(['lessons' => [], 'wordsByLesson' => []]);
+		$this->progressMapper->method('findByUser')->willReturn([]);
+
+		$result = $this->service->getProgress('fils', self::TODAY);
+
+		$this->assertSame([], $result['lessons']);
+		$this->assertSame([
+			'total' => 0,
+			'seen' => 0,
+			'dueToday' => 0,
+			'mastered' => 0,
+			'byBox' => [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0],
+		], $result['totals']);
+	}
+
+	public function testGetHomeComputesDueCurrentLessonTotalsAndOpenSession(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'fils', 0),
+			$this->lesson(2, 'Unit 2', 'fils', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1), $this->word(2, 1), $this->word(3, 1)],
+			2 => [$this->word(4, 2), $this->word(5, 2)],
+		];
+		$this->libraryService->method('getAccessibleLibrary')->with('fils')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->with('fils')->willReturn([
+			$this->progress(1, 1, '2027-01-14'),
+			$this->progress(2, 5, '2027-02-01'),
+		]);
+		$openSession = [
+			'sessionId' => 9,
+			'finished' => false,
+			'question' => ['wordId' => 3],
+			'index' => 1,
+			'total' => 2,
+		];
+		$this->sessionService->method('getOpenSessionState')->with('fils')->willReturn($openSession);
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame(1, $home['dueToday']);
+		$this->assertSame(1, $home['newAvailable']);
+		$this->assertSame([
+			'id' => 1,
+			'title' => 'Unit 1',
+			'role' => 'owner',
+			'seen' => 2,
+			'total' => 3,
+		], $home['currentLesson']);
+		$this->assertSame([
+			'lessons' => 2,
+			'words' => 5,
+			'seen' => 2,
+			'dueToday' => 1,
+			'mastered' => 1,
+			'byBox' => [1 => 1, 2 => 0, 3 => 0, 4 => 0, 5 => 1],
+		], $home['totals']);
+		$this->assertSame($openSession, $home['openSession']);
+		$this->assertFalse($home['upToDate']);
+	}
+
+	public function testGetHomeReportsUpToDateWhenNothingDueAndNoUnseen(): void {
+		$lessons = [$this->lesson(1, 'Unit 1', 'papa')];
+		$wordsByLesson = [1 => [$this->word(1, 1), $this->word(2, 1)]];
+		$this->libraryService->method('getAccessibleLibrary')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->willReturn([
+			$this->progress(1, 2, '2027-01-20'),
+			$this->progress(2, 4, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame(0, $home['dueToday']);
+		$this->assertSame(0, $home['newAvailable']);
+		$this->assertNull($home['currentLesson']);
+		$this->assertNull($home['openSession']);
+		$this->assertTrue($home['upToDate']);
+	}
+
+	public function testGetHomeCurrentLessonSkipsFullySeenLessons(): void {
+		$lessons = [
+			$this->lesson(1, 'Unit 1', 'papa', 0),
+			$this->lesson(2, 'Unit 2', 'maman', 1),
+		];
+		$wordsByLesson = [
+			1 => [$this->word(1, 1)],
+			2 => [$this->word(2, 2), $this->word(3, 2)],
+		];
+		$this->libraryService->method('getAccessibleLibrary')
+			->willReturn(['lessons' => $lessons, 'wordsByLesson' => $wordsByLesson]);
+		$this->progressMapper->method('findByUser')->willReturn([
+			$this->progress(1, 2, '2027-02-01'),
+		]);
+		$this->sessionService->method('getOpenSessionState')->willReturn(null);
+
+		$home = $this->service->getHome('fils', self::TODAY);
+
+		$this->assertSame([
+			'id' => 2,
+			'title' => 'Unit 2',
+			'role' => 'shared',
+			'seen' => 0,
+			'total' => 2,
+		], $home['currentLesson']);
+		$this->assertSame(2, $home['newAvailable']);
+		$this->assertFalse($home['upToDate']);
+	}
+}

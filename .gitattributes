@@ -1,0 +1,52 @@
+# Keep dev, test and internal files out of release archives.
+# git archive honours export-ignore; js/, css/, lib/, appinfo/, templates/,
+# img/, README.md, CHANGELOG.md and LICENSE stay in the shipped tarball.
+/.github               export-ignore
+/.claude               export-ignore
+/.githooks             export-ignore
+/src                   export-ignore
+/tests                 export-ignore
+/dist                  export-ignore
+/vendor                export-ignore
+/node_modules          export-ignore
+/scripts               export-ignore
+/docs                  export-ignore
+/.gitattributes        export-ignore
+/.gitignore            export-ignore
+/.nvmrc                export-ignore
+/.editorconfig         export-ignore
+package.json           export-ignore
+package-lock.json      export-ignore
+composer.json          export-ignore
+composer.lock          export-ignore
+tsconfig.json          export-ignore
+vite.config.*          export-ignore
+vitest.config.*        export-ignore
+eslint.config.*        export-ignore
+.eslintrc.*            export-ignore
+.eslintignore          export-ignore
+phpunit.xml            export-ignore
+playwright.config.*    export-ignore
+jest.config.js         export-ignore
+babel.config.js        export-ignore
+webpack.config.js      export-ignore
+CLAUDE.md              export-ignore
+CODEOWNERS             export-ignore
+# Internal project documentation (French) — never shipped.
+/00-inbox              export-ignore
+/01-context            export-ignore
+/02-inventory          export-ignore
+/03-current-state      export-ignore
+/04-target-state       export-ignore
+/05-runbooks           export-ignore
+/06-decisions          export-ignore
+/07-questions          export-ignore
+/notes                 export-ignore
+/current               export-ignore
+/deferred              export-ignore
+/archived              export-ignore
+/99-sensitive          export-ignore
+AGENTS.md              export-ignore
+_chantier.md           export-ignore
+handoff.md             export-ignore
+handoff_history.md     export-ignore
