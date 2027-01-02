@@ -1,8 +1,8 @@
 ---
 statut: actif
-prochaine_action: "Suivre la PR certificat Nextcloud App Store #1695 (fusion → enregistrer l'app glossarium, release conforme signée + upload) ; faire tester la v1.2.1 par Lucas"
+prochaine_action: "Suivre la PR certificat Nextcloud App Store #1695 (fusion → enregistrer l'app glossarium, release conforme signée + upload) ; faire tester la v1.3.0 par Lucas"
 maj: 2027-01-02
-session:
+session: ses_d2a9e8665ffersnRx2qFXap5YI
 ---
 
 # Chantier glossarium
@@ -131,6 +131,18 @@ id app Nextcloud `glossarium`.
   Commit main `db3222e`, branche `public` `b141bfb`, tag/release `v1.2.1` +
   tarball, déployée sur `nextcloud_home` (`- glossarium: 1.2.1`), CI verte
   (runs 15/16).
+- **Reset élève (2027-01-02)** : progression de `toni.salamin` remise à zéro
+  (56 lignes : progress 22, session 6, review 28) ; sauvegarde
+  `~/backups/glossarium/toni.salamin-reset-20270102T104402Z.sql` ; script
+  `05-runbooks/reset-glossarium-user.py`.
+- **v1.3.0 (2027-01-02)** : **examen sans indice audio avant validation**
+  (demande Lucas) — en examen, plus de bouton Écouter sur l'énoncé, dictée
+  plus lue automatiquement, consigne « Écris le mot en anglais. » ; le
+  feedback (bonne réponse + Écouter) et les mots à revoir restent inchangés,
+  session quotidienne inchangée, pas de seconde chance. Commit main `4e2cc9e`,
+  branche `public` `5f0f80d`, tag/release `v1.3.0` + tarball, déployée sur
+  `nextcloud_home` (`- glossarium: 1.3.0`), CI verte (main + public),
+  408 tests PHPUnit, 98 Vitest, E2E inchangée (API).
 
 ## Nextcloud App Store (en cours, 2027-01-02)
 
