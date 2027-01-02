@@ -5,7 +5,12 @@
 Nextcloud app for learning English–French vocabulary with spaced repetition.
 A parent builds lessons (typed by hand or pasted from a school vocabulary
 list) and shares the notebook with a child's Nextcloud account; the child
-practises a short daily quiz that mixes new words with words due for review.
+practises a short daily quiz mixing new words with words due for review,
+passes a lesson exam to unlock the next lesson, and earns XP, levels, streaks
+and badges along the way.
+
+An Android companion app (student mode) lives in
+[cluf29/glossarium-android](https://github.com/cluf29/glossarium-android).
 
 ## Features
 
@@ -20,17 +25,27 @@ practises a short daily quiz that mixes new words with words due for review.
   10 due reviews + up to 8 new words from the current lesson), resumable
   after a page reload; missed words are asked once more at the end.
 - **Exercise types** — multiple choice EN→FR (up to 4 options, deterministic
-  distractors) and typed FR→EN (case-, accent- and punctuation-insensitive,
-  alternatives separated by `/`, `;`, `,`, optional parentheses).
+  distractors), typed FR→EN (case-, accent- and punctuation-insensitive,
+  alternatives separated by `/`, `;`, `,`, optional parentheses) and
+  dictation: in production boxes (3–5) on single words, dictation (the
+  English word is read aloud, never shown) alternates deterministically with
+  FR→EN typing.
 - **Spaced repetition** — Leitner boxes with intervals 1 / 3 / 7 / 16 / 35
   days (box 5 cycles every 35 days); per-user mastery, due dates and review
   history.
-- **Audio** — an "Écouter" button reads English words aloud through the
-  browser speech synthesis (`en-GB`, client-side only, never graded, hidden
-  when unsupported).
-- **French UI** — child views (Home, Quiz, session summary, My lessons, My
-  words) and parent views (My lessons, editor, import, sharing); responsive
-  web layout (no mobile app in v1).
+- **Lesson exam** — once every word of a lesson has been seen, a writing-only
+  exam (dictation and typed translation, up to 30 words) validates the
+  lesson at 80 % first-try answers; a passed lesson unlocks the next lesson
+  (revision of due words is never blocked). A failed exam resets the lesson's
+  words and can be retried the next day.
+- **Gamification** — XP, 12 levels, daily streak, badges and a mascot;
+  everything is derived server-side.
+- **Audio** — an "Écouter" button reads English words aloud through speech
+  synthesis (`en-GB`, browser on the web, Android TTS in the app; client-side
+  only, never graded, hidden when unsupported).
+- **French UI** — student views (Home, Quiz, exam, session summary, My
+  lessons, My words) and parent views (My lessons, editor, import, sharing);
+  responsive web layout.
 
 ## Requirements
 
@@ -47,8 +62,8 @@ then enable it:
 docker exec -u www-data <nextcloud-container> php occ app:enable glossarium
 ```
 
-Enabling runs the initial migration, which creates the six `glossarium_*`
-tables. The app entry is added to the Nextcloud navigation.
+Enabling runs the migrations, which create the six `glossarium_*` tables. The
+app entry is added to the Nextcloud navigation.
 
 To update, replace the `custom_apps/glossarium` directory with the new release
 and run `occ upgrade`.
@@ -68,13 +83,14 @@ Errors are returned as `{"error": "..."}` with explicit HTTP status codes.
 | `POST` | `/lessons/{id}/words` | Add a word (owner) |
 | `PATCH` / `DELETE` | `/words/{id}` | Update / delete a word (owner) |
 | `POST` | `/lessons/{id}/import` | Paste import (`{text}`) → `{imported, skipped}` (owner) |
+| `POST` | `/lessons/{id}/exam` | Start or resume the lesson exam |
 | `GET` / `POST` | `/shares` | List / grant notebook shares (`{userId}`) |
 | `DELETE` | `/shares/{userId}` | Revoke a share |
-| `GET` | `/home` | Today's summary for the signed-in user |
-| `POST` | `/sessions` | Start or resume a quiz session |
+| `GET` | `/home` | Today's summary (due, new, gate, gamification, exam status) |
+| `POST` | `/sessions` | Start or resume a daily quiz session |
 | `GET` | `/sessions/{id}` | Current question and progress |
 | `POST` | `/sessions/{id}/answers` | Submit `{wordId, answer}` and get the next question |
-| `GET` | `/progress` | Per-lesson mastery summary |
+| `GET` | `/progress` | Per-lesson mastery, exam and gamification summary |
 
 Shared lessons are read-only (`403` on writes); inaccessible lessons return
 `404`. Lesson and review progress is private to each user.
