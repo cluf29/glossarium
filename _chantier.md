@@ -86,11 +86,15 @@ id app Nextcloud `glossarium`.
   dans le carnet `lucas.salamin`, partagé à `toni.salamin`. Lexique :
   `99-sensitive/lexique-more-8e-unit4-5.md`.
 - **Routine quotidienne** 7 j/7 08:00 Europe/Zurich
-  (`aut_2d2df947a001slIEeHRKnJNPJR`, sous-agent, modèle boil-my-egg /
-  armarium) : point sur l'état + issues/PR/CI, 1-3 quick wins, release
-  complète si modification livrée.
+  (`aut_2d2df947a001slIEeHRKnJNPJR`, session dédiée
+  `ses_d2a9e8665ffersnRx2qFXap5YI` « Glossarium — routine quotidienne »,
+  modèle boil-my-egg / armarium) : point sur l'état + issues/PR/CI (priorité
+  label `auto`), 1-3 quick wins, release complète si modification livrée.
 - **Automation hebdo** : revue d'idées dimanche 18:00 Europe/Zurich
-  (`aut_2d261455d0012sVocGIV2cMVEm`, sous-agent) → `notes/revue-hebdo.md`.
+  (`aut_2d261455d0012sVocGIV2cMVEm`, même session dédiée) →
+  `notes/revue-hebdo.md`.
+- Labels GitHub `auto` créés sur `cluf29/glossarium` et
+  `cluf29/glossarium-android` (quick wins traités en priorité par la routine).
 - **Automation mensuelle** : audit sécurité le 1er du mois 09:00
   (`aut_2d2767e7a001syscnyPm7xGL9t`, sous-agent, même cadre que Vinarium) →
   `notes/audit-securite-<AAAA-MM>.md`.
