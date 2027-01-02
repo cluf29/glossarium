@@ -5,6 +5,19 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## 1.3.0 — 2027-01-02
+
+Exam audio hint withheld until the answer is validated.
+
+### Changed
+
+- **Lesson exam without audio hint** — exam questions no longer show the
+  Écouter button, and dictation no longer reads the English word
+  automatically; the instruction becomes “Écris le mot en anglais.” Once the
+  answer is validated, the correction still shows the expected answer and the
+  Écouter button (feedback and missed-words list). Daily sessions are
+  unchanged, and exams still offer no second chance.
+
 ## 1.2.1 — 2027-01-02
 
 Documentation refresh.

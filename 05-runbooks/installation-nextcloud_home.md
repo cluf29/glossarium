@@ -2,17 +2,17 @@
 
 Cible : `nextcloud_home` (Nextcloud 34.x, `nextcloud.my-vth.ch`, conteneur
 `nextcloud_home-app-1` sur `pi-vth-docker`).
-App : `glossarium`, version `1.2.1` (dépôt `cluf29/glossarium`).
+App : `glossarium`, version `1.3.0` (dépôt `cluf29/glossarium`).
 
 ## Paquet
 
-Depuis le clone `~/projets/glossarium` (tag `v1.2.1`, ou `HEAD` une fois la
+Depuis le clone `~/projets/glossarium` (tag `v1.3.0`, ou `HEAD` une fois la
 version commitée) :
 
 ```sh
 mkdir -p /tmp/opencode/glossarium
 git archive --format=tar.gz --prefix=glossarium/ \
-  -o /tmp/opencode/glossarium/glossarium-1.2.1.tar.gz v1.2.1
+  -o /tmp/opencode/glossarium/glossarium-1.3.0.tar.gz v1.3.0
 ```
 
 `git archive` respecte `.gitattributes` (`export-ignore`) : ni `src/`,
@@ -28,9 +28,9 @@ le tarball. Sont livrés : `appinfo/`, `lib/`, `templates/`, `js/`, `css/`,
 
 ```sh
 cd ~/lus-ops/infra/ansible/home-lab
-SHA=$(sha256sum /tmp/opencode/glossarium/glossarium-1.2.1.tar.gz | cut -d' ' -f1)
+SHA=$(sha256sum /tmp/opencode/glossarium/glossarium-1.3.0.tar.gz | cut -d' ' -f1)
 ansible-playbook playbooks/nextcloud-glossarium-app.yml \
-  -e glossarium_tarball=/tmp/opencode/glossarium/glossarium-1.2.1.tar.gz \
+  -e glossarium_tarball=/tmp/opencode/glossarium/glossarium-1.3.0.tar.gz \
   -e glossarium_sha256=$SHA
 ```
 
@@ -50,7 +50,7 @@ ansible pi-vth-docker -m shell -a \
   "docker exec -u www-data nextcloud_home-app-1 php occ app:list" | grep glossarium
 ```
 
-Résultat attendu : `- glossarium: 1.2.1`. La migration initiale crée les six
+Résultat attendu : `- glossarium: 1.3.0`. La migration initiale crée les six
 tables `glossarium_lesson`, `glossarium_word`, `glossarium_share`,
 `glossarium_progress`, `glossarium_session`, `glossarium_review`.
 
