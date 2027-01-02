@@ -542,7 +542,7 @@ describe('QuizView', () => {
 		expect(pushMock).toHaveBeenCalledWith({ name: 'learn' })
 	})
 
-	it('starts an exam through createExam and renders the dictation question', async () => {
+	it('starts an exam through createExam and renders the dictation question without audio hint', async () => {
 		createExam.mockResolvedValue(examStart)
 
 		const wrapper = mountQuiz({ examLessonId: 3 })
@@ -552,37 +552,56 @@ describe('QuizView', () => {
 		expect(createSession).not.toHaveBeenCalled()
 		expect(wrapper.find('.quiz-view__exam-title').text()).toBe('Examen — Unit 2 — Food')
 		expect(wrapper.find('.quiz-view__exam-goal').text()).toContain('8 / 10')
-		expect(wrapper.find('.quiz-view__instruction').text()).toBe('Écoute et écris le mot en anglais.')
+		expect(wrapper.find('.quiz-view__instruction').text()).toBe('Écris le mot en anglais.')
 		expect(wrapper.find('.quiz-view__prompt').text()).toBe('la chaise')
 		expect(wrapper.find('.quiz-view__progress-label').text()).toBe('1 / 10')
 
-		// The English word is read once through TTS and never displayed.
-		expect(speech.speak).toHaveBeenCalledTimes(1)
-		expect(speech.speak).toHaveBeenCalledWith('chair')
+		// In an exam the English word is neither spoken nor offered before the
+		// answer, and it is never displayed.
+		expect(speech.speak).not.toHaveBeenCalled()
 		expect(wrapper.html()).not.toContain('chair')
 		expect(wrapper.text()).not.toContain('chair')
-
-		const listen = wrapper.find('.listen-button')
-		expect(listen.exists()).toBe(true)
-		expect(listen.attributes('aria-label')).toBe('Écouter le mot')
-		await listen.trigger('click')
-		expect(speech.speak).toHaveBeenCalledTimes(2)
-		expect(speech.speak).toHaveBeenLastCalledWith('chair')
+		expect(wrapper.find('.listen-button').exists()).toBe(false)
 
 		const input = wrapper.find('.quiz-view__input')
 		expect(input.exists()).toBe(true)
-		await input.setValue('chair')
+		await input.setValue('chaire')
 		submitAnswer.mockResolvedValue({
-			correct: true,
+			correct: false,
 			expected: 'chair',
 			next: null,
-			summary: examSummaryPassed,
+			summary: examSummaryFailed,
 		})
 		await buttonByText(wrapper, 'Valider').trigger('click')
 		await flushPromises()
 
-		expect(submitAnswer).toHaveBeenCalledWith(42, { wordId: 30, answer: 'chair' })
-		expect(wrapper.find('.quiz-view__feedback--correct').text()).toContain(correctMessage(30))
+		expect(submitAnswer).toHaveBeenCalledWith(42, { wordId: 30, answer: 'chaire' })
+		const feedback = wrapper.find('.quiz-view__feedback--wrong')
+		expect(feedback.text()).toContain('chair')
+		expect(feedback.text()).not.toContain('on reverra ce mot')
+
+		// Once the answer is validated the feedback keeps the Écouter hint.
+		expect(speech.speak).not.toHaveBeenCalled()
+		const listen = feedback.find('.listen-button')
+		expect(listen.exists()).toBe(true)
+		expect(listen.attributes('aria-label')).toBe('Écouter « chair »')
+		await listen.trigger('click')
+		expect(speech.speak).toHaveBeenCalledTimes(1)
+		expect(speech.speak).toHaveBeenCalledWith('chair')
+
+		await buttonByText(wrapper, 'Suivant').trigger('click')
+		expect(wrapper.findAll('.quiz-view__missed .listen-button')).toHaveLength(3)
+	})
+
+	it('never offers the Écouter button on an exam question, even EN→FR', async () => {
+		createExam.mockResolvedValue({ ...examStart, question: qcmQuestion })
+
+		const wrapper = mountQuiz({ examLessonId: 3 })
+		await flushPromises()
+
+		expect(wrapper.find('.quiz-view__prompt').text()).toBe('apple')
+		expect(wrapper.find('.quiz-view__question .listen-button').exists()).toBe(false)
+		expect(speech.speak).not.toHaveBeenCalled()
 	})
 
 	it('keeps the dictation question playable when speech synthesis is unavailable', async () => {
@@ -795,13 +814,16 @@ describe('QuizView', () => {
 		const wrapper = mountQuiz({ examLessonId: 3 })
 		await flushPromises()
 
-		// Dictation TTS is the question itself, not a decorative sound: it stays.
-		expect(speech.speak).toHaveBeenCalledWith('chair')
+		// Exam dictation gives no audio hint on the question; the feedback's
+		// Écouter button stays available, without automatic playback.
+		expect(speech.speak).not.toHaveBeenCalled()
 
 		await wrapper.find('.quiz-view__input').setValue('chair')
 		await buttonByText(wrapper, 'Valider').trigger('click')
 		await flushPromises()
 
+		expect(wrapper.find('.quiz-view__feedback .listen-button').exists()).toBe(true)
+		expect(speech.speak).not.toHaveBeenCalled()
 		expect(wrapper.find('.quiz-view__feedback--pop').exists()).toBe(false)
 		expect(sound.play).not.toHaveBeenCalled()
 

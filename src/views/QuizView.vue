@@ -71,12 +71,14 @@
 
 				<div class="quiz-view__prompt-row">
 					<h1 class="quiz-view__prompt">{{ question.prompt }}</h1>
-					<ListenButton v-if="question.direction === 'en_fr'" :text="question.prompt" />
-					<ListenButton
-						v-else-if="question.exercise === 'dictation' && question.spokenText"
-						:text="question.spokenText"
-						conceal
-					/>
+					<template v-if="!isExam">
+						<ListenButton v-if="question.direction === 'en_fr'" :text="question.prompt" />
+						<ListenButton
+							v-else-if="question.exercise === 'dictation' && question.spokenText"
+							:text="question.spokenText"
+							conceal
+						/>
+					</template>
 				</div>
 
 				<p v-if="error" class="quiz-view__error">{{ error }}</p>
@@ -365,7 +367,9 @@ const instruction = computed(() => {
 		return t('glossarium', 'Choisis la bonne traduction.')
 	}
 	if (current.exercise === 'dictation') {
-		return t('glossarium', 'Écoute et écris le mot en anglais.')
+		return isExam.value
+			? t('glossarium', 'Écris le mot en anglais.')
+			: t('glossarium', 'Écoute et écris le mot en anglais.')
 	}
 	return t('glossarium', 'Écris le mot en anglais.')
 })
@@ -482,12 +486,14 @@ watch(feedback, (value) => {
 	}
 })
 
-// Dictation: the English word is read once when the question appears, then
-// the child can replay it with the Écouter button as often as needed.
+// Daily dictation: the English word is read once when the question appears,
+// then the child can replay it with the Écouter button as often as needed.
+// In an exam the audio is withheld until the answer is validated: it is the
+// hint shown with the correction, not given away with the question.
 watch(
 	() => question.value,
 	(current) => {
-		if (current === null || current.exercise !== 'dictation') {
+		if (isExam.value || current === null || current.exercise !== 'dictation') {
 			return
 		}
 		const spoken = current.spokenText ?? ''

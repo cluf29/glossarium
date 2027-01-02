@@ -36,13 +36,16 @@ An Android companion app (student mode) lives in
 - **Lesson exam** — once every word of a lesson has been seen, a writing-only
   exam (dictation and typed translation, up to 30 words) validates the
   lesson at 80 % first-try answers; a passed lesson unlocks the next lesson
-  (revision of due words is never blocked). A failed exam resets the lesson's
-  words and can be retried the next day.
+  (revision of due words is never blocked). Exam questions give no audio
+  hint: the English word is not read or offered before the answer; after
+  validation the correction still has the “Écouter” button. A failed exam
+  resets the lesson's words and can be retried the next day.
 - **Gamification** — XP, 12 levels, daily streak, badges and a mascot;
   everything is derived server-side.
 - **Audio** — an "Écouter" button reads English words aloud through speech
   synthesis (`en-GB`, browser on the web, Android TTS in the app; client-side
-  only, never graded, hidden when unsupported).
+  only, never graded, hidden when unsupported); on exam questions it is
+  withheld until the answer is validated.
 - **French UI** — student views (Home, Quiz, exam, session summary, My
   lessons, My words) and parent views (My lessons, editor, import, sharing);
   responsive web layout.
