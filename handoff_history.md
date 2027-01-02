@@ -36,3 +36,23 @@
   assertion de version du test PHPUnit ; release complète v1.2.1 (main
   `db3222e`, public `b141bfb`, tag, release + tarball, déploiement
   `nextcloud_home` → `- glossarium: 1.2.1`, CI runs 15/16 vertes).
+- 2027-01-02 (suite) : automations — routine quotidienne + revue hebdo
+  rebindées sur la session dédiée `ses_d2a9e8665ffersnRx2qFXap5YI`
+  « Glossarium — routine quotidienne » (comme Vinarium/Armarium) ; label
+  GitHub `auto` créé sur les deux dépôts ; règle Zapstore documentée
+  (glossarium-mobile AGENTS.md + docs/releases.md).
+- 2027-01-02 (suite 2) : Zapstore — claim C1 signé par le wizard `zsp`
+  (identité cluf29, `~/.config/glossarium/nostr.nsec`) ; `zsp check` →
+  listed: true, proof cluf29 valide 2029-01-01, published_version_code 5
+  (v1.2.0) ; `release_notes: ./CHANGELOG.md` + CHANGELOG Keep a Changelog
+  (crochets, `[Unreleased]`) — commit Android `ae24658`.
+- 2027-01-02 (suite 3) : **Nextcloud App Store** — compte cluf29, token API
+  dans pass `infra/nextcloud-appstore/cluf29`, clé app
+  `~/.nextcloud/certificates/glossarium.key` (0600, backup pass
+  `glossarium.key.b64`) + CSR CN=glossarium. `POST /api/v1/apps/submit` →
+  HTTP 500 (PR auto cassée côté store) → PR manuelle #1695
+  `nextcloud/app-certificate-requests` depuis le fork cluf29 (commit
+  `5c79909`, DCO), en attente review/workflows. Suite : .crt → POST
+  /api/v1/apps → info.xml conforme (licence SPDX, catégorie, screenshots),
+  CHANGELOG crochets, sign + upload release. Procédure transmise à Vinarium
+  et Armarium. Issue cluf29/glossarium#8 « Publish on Nextcloud App Store ».

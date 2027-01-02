@@ -1,6 +1,6 @@
 ---
 statut: actif
-prochaine_action: "Faire tester la v1.2.1 (rappel, dictée quotidienne) par Lucas"
+prochaine_action: "Suivre la PR certificat Nextcloud App Store #1695 (fusion → enregistrer l'app glossarium, release conforme signée + upload) ; faire tester la v1.2.1 par Lucas"
 maj: 2027-01-02
 session:
 ---
