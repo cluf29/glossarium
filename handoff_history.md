@@ -30,3 +30,9 @@
   recette E2E 95 PASS. Unit 4-5 importées (24 leçons, 251 mots).
   Automations : routine quotidienne 08:00, revue hebdo dim. 18:00, audit
   mensuel 1er 09:00. Cadrage « rappel obligatoire + blocage » abandonné.
+- 2027-01-02 (v1.2.1) : routine quotidienne — rien d'ouvert (0 issue/PR, CI
+  verte). Quick win KISS : README public à jour (examen, dictée, ludique,
+  verrou, API complète, lien Android), `package.json` 1.2.1 + lockfile,
+  assertion de version du test PHPUnit ; release complète v1.2.1 (main
+  `db3222e`, public `b141bfb`, tag, release + tarball, déploiement
+  `nextcloud_home` → `- glossarium: 1.2.1`, CI runs 15/16 vertes).

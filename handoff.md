@@ -1,11 +1,12 @@
 # Handoff courant — glossarium
 
-## 2027-01-01 — v1.2.0 en ligne (serveur + Android), à tester par Lucas
+## 2027-01-02 — v1.2.1 (docs) en ligne, v1.2.0 à tester par Lucas
 
-- **État** : v1.2.0 déployée sur `nextcloud_home` et publiée (release GitHub
-  `v1.2.0` + APK Android `glossarium-v1.2.0.apk`, 1,9 Mo). Tâches
-  `current/` vides (0001-0006 archivées). 408 tests PHPUnit, 97 Vitest,
-  160 tests JVM, recette E2E **95 PASS / 0 FAIL**.
+- **État** : v1.2.1 déployée sur `nextcloud_home` (README à jour, version
+  `package.json` alignée — aucun changement fonctionnel ; release GitHub
+  `v1.2.1` + tarball, CI verte). Android reste en v1.2.0 (`glossarium-v1.2.0.apk`,
+  1,9 Mo). Tâches `current/` vides (0001-0006 archivées). 408 tests PHPUnit,
+  97 Vitest, 160 tests JVM, recette E2E **95 PASS / 0 FAIL** (v1.2.0).
 - **Ce qui est en place** :
   - v1.0 : examen de leçon (écriture, ≥ 80 %, retry lendemain), dictée,
     ludique (XP, 12 niveaux, série, Coco, badges) ;

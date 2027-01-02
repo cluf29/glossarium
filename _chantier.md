@@ -1,7 +1,7 @@
 ---
 statut: actif
-prochaine_action: "Faire tester la v1.2.0 (rappel, dictée quotidienne) par Lucas"
-maj: 2027-01-01
+prochaine_action: "Faire tester la v1.2.1 (rappel, dictée quotidienne) par Lucas"
+maj: 2027-01-02
 session:
 ---
 
@@ -121,6 +121,12 @@ id app Nextcloud `glossarium`.
   grâce à R8). Dependabot retiré (zéro mail ; veille = job `security` CI +
   audit mensuel). **Recette E2E : 95 PASS / 0 FAIL**. Tâches 0004-0006
   archivées.
+- **v1.2.1 (2027-01-02)** : documentation — README à jour (examen, dictée,
+  ludique, verrou, API complète, lien app Android), version `package.json`
+  alignée, test de version mis à jour ; aucun changement fonctionnel.
+  Commit main `db3222e`, branche `public` `b141bfb`, tag/release `v1.2.1` +
+  tarball, déployée sur `nextcloud_home` (`- glossarium: 1.2.1`), CI verte
+  (runs 15/16).
 
 ## Références
 
