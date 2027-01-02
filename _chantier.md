@@ -132,6 +132,28 @@ id app Nextcloud `glossarium`.
   tarball, déployée sur `nextcloud_home` (`- glossarium: 1.2.1`), CI verte
   (runs 15/16).
 
+## Nextcloud App Store (en cours, 2027-01-02)
+
+- Compte `apps.nextcloud.com` cluf29 créé ; token API dans pass
+  `infra/nextcloud-appstore/cluf29` (compte unique, toutes les apps).
+- Clé + CSR : `~/.nextcloud/certificates/glossarium.key` (0600, hors dépôt) et
+  `glossarium.csr` (CN=glossarium, RSA 4096).
+- `POST /api/v1/apps/submit` renvoie HTTP 500 (« Could not create certificate
+  request pull request », 4 essais) → PR manuelle depuis le fork
+  `cluf29/app-certificate-requests`, branche `appstore-glossarium` (commit
+  `5c79909`, DCO Lucas Salamin) :
+  https://github.com/nextcloud/app-certificate-requests/pull/1695 — en
+  attente : workflows à approuver par un mainteneur + review. Rien à faire
+  d'ici là.
+- Suite quand fusionnée : récupérer `glossarium/glossarium.crt` dans
+  `~/.nextcloud/certificates/`, `POST /api/v1/apps` (certificate + signature
+  SHA512 de `glossarium`), corriger `info.xml` (licence SPDX
+  `AGPL-3.0-only`, catégorie valide — `education` absent du schéma —, auteur
+  avec mail, screenshots), `CHANGELOG.md` Keep a Changelog (titres avec
+  crochets), signer (`occ integrity:sign-app`) et uploader la release
+  (`POST /api/v1/apps/releases`). Même procédure par app pour Armarium /
+  Vinarium (compte et token partagés).
+
 ## Références
 
 - `~/projets/cave-a-vin/vinarium/` — modèle d'app Nextcloud.
